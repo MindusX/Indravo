@@ -100,11 +100,18 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
 
-# E-mails (facultatif : réinitialisation du mot de passe)
-EMAIL_HOST = os.getenv("EMAIL_HOST", "")
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "1") == "1"
-EMAIL_TIMEOUT = 20
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "Indravo <no-reply@indpns.com>")
+# E-mails : voir chat/mailer.py
+EMAIL_BACKEND = "chat.mailer.Backend"
+DEFAULT_FROM_EMAIL = os.getenv("MAIL_FROM", "Indravo <no-reply@indpns.com>")
+EMAIL_VERIFICATION = os.getenv("EMAIL_SIGNUP_REQUIRE_VERIFICATION", "1") != "0"
+
+# Paiements Tranzak
+TRANZAK_API_KEY = os.getenv("TRANZAK_API_KEY", "").strip()
+TRANZAK_WEBHOOK_SECRET = os.getenv("TRANZAK_WEBHOOK_SECRET", "").strip()
+TRANZAK_METHODS = [m for m in ("card", "moncash", "natcash")
+                   if m in os.getenv("TRANZAK_ENABLED_METHODS", "").lower().replace(" ", "").split(",")]
+TRANZAK_BASE_URL = os.getenv("TRANZAK_BASE_URL", "https://tranzak.co/api/gateway/v1").rstrip("/")
+PLANS = {
+    "pro": {"name": "Pro", "price": os.getenv("PRO_PRICE_USD", "10.00"), "limit": int(os.getenv("PRO_DAILY_LIMIT", "300"))},
+    "max": {"name": "Max", "price": os.getenv("MAX_PRICE_USD", "25.00"), "limit": int(os.getenv("MAX_DAILY_LIMIT", "1000"))},
+}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% load static %}
+{% block content %}<div class="page">
+<h1>{{ t.amount_due }}</h1><p class="price">{{ payment.amount }} {{ payment.currency }}</p>
+{% if card %}<div id="tranzak-card" data-secret="{{ payment.client_secret }}" data-key="{{ payment.publishable_key }}" data-done="{% url 'payment_status' payment.reference %}" data-error="{{ t.pay_fail }}"></div>
+<p class="err" id="pay-error"></p><button type="button" id="card-pay" disabled>{{ t.pay }}</button>
+<script src="{% static 'pay.js' %}" defer></script>
+{% else %}<a class="button" href="{{ payment.payment_url }}">{{ t.continue_pay }}</a>{% endif %}
+<a href="{% url 'payment_status' payment.reference %}">{{ t.check_again }}</a><a href="{% url 'plans' %}">{{ t.close }}</a>
+</div>{% endblock %}

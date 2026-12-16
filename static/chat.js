@@ -211,7 +211,6 @@ form.addEventListener("submit", (event) => {
   if (message.length > 30000) return alert(label.toolarge);
   data.set("message", message);
   if (prefs.get("haptic", "1") === "1") navigator.vibrate?.(10);
-  if (prefs.get("fullscreen") === "1") document.body.classList.add("full");
   add("user", message);
   input.value = "";
   files = [];
@@ -286,7 +285,6 @@ input.addEventListener("input", grow);
 box.addEventListener("scroll", () => ($("bottom").hidden = nearBottom()));
 $("bottom").onclick = down;
 $("close").onclick = () => ($("panel").hidden = true);
-if (prefs.get("fullscreen") === "1" && form.elements.conversation.value) document.body.classList.add("full");
 for (const node of box.querySelectorAll(".msg.assistant")) render(node, node.textContent);
 for (const node of box.querySelectorAll(".msg.user")) userMessage(node, node.textContent);
 down();

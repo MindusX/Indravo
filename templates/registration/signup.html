@@ -6,6 +6,7 @@
 {% if google_on %}<a class="button google" href="{% url 'google_start' %}"><b>G</b>{{ t.google }}</a>
 {% else %}<button type="button" class="button google" disabled><b>G</b>{{ t.google }}</button><small>{{ t.google_off }}</small>{% endif %}
 <div class="or"><span>{{ t.or }}</span></div>
+{% for m in messages %}<p class="err">{{ m }}</p>{% endfor %}
 <form method="post">{% csrf_token %}{% for e in form.non_field_errors %}<p class="err">{{ e }}</p>{% endfor %}
   <label>{{ t.email }}<input type="email" name="username" value="{{ form.username.value|default:'' }}" autocomplete="email" required></label>{% for e in form.username.errors %}<p class="err">{{ e }}</p>{% endfor %}
   <label>{{ t.pass }}<input type="password" name="password1" autocomplete="new-password" minlength="8" required></label>{% for e in form.password1.errors %}<p class="err">{{ e }}</p>{% endfor %}

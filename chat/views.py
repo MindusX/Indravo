@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.forms import PasswordChangeForm
 from django.db import transaction
@@ -16,8 +17,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .i18n import LANGUAGES, TEXTS, lang_of
+from . import mailer
 from .auth import EmailSignupForm
 from .llm import stream_reply
+from .verify import allowed, send_code
 from .models import Conversation, Memory, Message, Profile, Project, Usage
 
 logger = logging.getLogger(__name__)
@@ -32,10 +35,29 @@ def privacy(request):
 
 
 def signup(request):
+    t = TEXTS[lang_of(request)]
+    must_verify = mailer.is_configured() and settings.EMAIL_VERIFICATION
+    if request.method == "POST":
+        if not allowed(request, "signup", 8):
+            messages.error(request, t["too_many"])
+            return redirect("signup")
+        # une inscription jamais confirmée ne bloque pas l'adresse
+        email = request.POST.get("username", "").strip().lower()
+        User.objects.filter(username=email, is_active=False, profile__pending_verification=True).delete()
     form = EmailSignupForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        login(request, form.save())
-        return redirect("home")
+        user = form.save()
+        if not must_verify:
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            return redirect("home")
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+        Profile.objects.create(user=user, pending_verification=True)
+        if not send_code(request, user):
+            user.delete()
+            messages.error(request, t["mail_fail"])
+            return redirect("signup")
+        return redirect("verify_code")
     return render(request, "registration/signup.html", {"form": form})
 
 
@@ -62,14 +84,23 @@ def delete(request, pk):
     return redirect("home")
 
 
+def daily_limit(user):
+    profile = Profile.objects.filter(user=user).first()
+    plan = profile.active_plan() if profile else None
+    return settings.PLANS[plan]["limit"] if plan in settings.PLANS else settings.DAILY_LIMIT
+
+
 def take_quota(user):
     today = timezone.localdate()
-    total = Usage.objects.filter(day=today).aggregate(n=Sum("count"))["n"] or 0
-    if total >= settings.GLOBAL_DAILY_LIMIT:
-        return False
+    limit = daily_limit(user)
+    # le plafond global protège les coûts du gratuit ; il ne bloque pas les abonnés
+    if limit == settings.DAILY_LIMIT:
+        total = Usage.objects.filter(day=today).aggregate(n=Sum("count"))["n"] or 0
+        if total >= settings.GLOBAL_DAILY_LIMIT:
+            return False
     with transaction.atomic():
         usage, _ = Usage.objects.get_or_create(user=user, day=today)
-        return Usage.objects.filter(pk=usage.pk, count__lt=settings.DAILY_LIMIT).update(count=F("count") + 1) == 1
+        return Usage.objects.filter(pk=usage.pk, count__lt=limit).update(count=F("count") + 1) == 1
 
 
 STYLES = {
@@ -341,7 +372,7 @@ def settings_section(request, section):
         "section": section, "title": t[key], "profile": profile,
         "password_form": password_form, "has_password": request.user.has_usable_password(),
         "memories": Memory.objects.filter(user=request.user),
-        "count": today.count if today else 0, "limit": settings.DAILY_LIMIT,
+        "count": today.count if today else 0, "limit": daily_limit(request.user),
     })
 
 

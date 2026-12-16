@@ -38,9 +38,6 @@
     </header>
     {% for m in messages %}<p class="flash">{{ m }}</p>{% endfor %}
     {% block content %}{% endblock %}
-    {% if user.is_authenticated %}<nav class="tabs">
-      <a href="{% url 'home' %}" aria-label="{{ t.chats }}"><svg class="i"><use href="#i-chat"/></svg></a><a href="{% url 'projects' %}" aria-label="{{ t.projects }}"><svg class="i"><use href="#i-folder"/></svg></a><a href="{% url 'code' %}" aria-label="{{ t.code }}"><svg class="i"><use href="#i-code"/></svg></a><a href="{% url 'artifacts' %}" aria-label="{{ t.artifacts }}"><svg class="i"><use href="#i-art"/></svg></a>
-    </nav>{% endif %}
   </main>
 </div>
 {% endblock %}

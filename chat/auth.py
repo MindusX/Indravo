@@ -111,9 +111,18 @@ def google_callback(request):
             return fail("google_fail")
     else:
         # jamais de liaison automatique : l'adresse d'un compte e-mail n'a pas été vérifiée
-        if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
-            return fail("google_exists")
-        user = User.objects.create_user(username=email[:150], email=email)
-        Profile.objects.create(user=user, google_sub=sub, full_name=data.get("name", "")[:80])
+        # une inscription jamais confirmée laisse la place au propriétaire Google de l'adresse
+        User.objects.filter(username=email, is_active=False, profile__pending_verification=True).delete()
+        existing = User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).first()
+        if existing:
+            # liaison seulement si le propriétaire a prouvé l'adresse ; sinon risque de compte piégé
+            if not (existing.is_active and Profile.objects.filter(user=existing, email_verified=True, google_sub=None).exists()):
+                return fail("google_exists")
+            Profile.objects.filter(user=existing).update(google_sub=sub)
+            user = existing
+        else:
+            user = User.objects.create_user(username=email[:150], email=email)
+            Profile.objects.create(user=user, google_sub=sub, email_verified=True,
+                                   full_name=data.get("name", "")[:80])
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     return redirect("home")

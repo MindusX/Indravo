@@ -19,9 +19,9 @@
   {% if has_password %}<input type="password" name="password" placeholder="{{ t.your_password }}" required>{% else %}<input name="password" placeholder="{{ t.type_delete }}" required>{% endif %}
   <button class="danger" name="action" value="delete">{{ t.delete_account }}</button></form>
 {% elif section == "facturation" %}
-<div class="group"><div class="line"><span>{{ t.plan_free }}<small>{{ t.today }} : {{ count }} / {{ limit }}</small></span><em>✓</em></div></div>
+<div class="group"><div class="line"><span>{% if plan %}{{ plan|title }}{% else %}{{ t.plan_free }}{% endif %}<small>{{ t.today }} : {{ count }} / {{ limit }}</small></span><em>✓</em></div></div>
 <progress value="{{ count }}" max="{{ limit }}"></progress>
-<div class="group upgrade"><h3>{{ t.plan_pro }}</h3><p>{{ t.upgrade_text }}</p><button type="button" disabled>{{ t.soon }}</button></div>
+<a class="button" href="{% url 'plans' %}">{{ t.plans }}</a>
 {% elif section == "apparence" %}
 <form method="post">{% csrf_token %}
   <p>{{ t.color }}</p>
@@ -53,7 +53,7 @@
 {% elif section == "bien-etre" %}
 <div class="group"><label class="line"><span>{{ t.break }}</span><select data-pref="breakMinutes"><option value="0">{{ t.never }}</option><option value="30">30 {{ t.minutes }}</option><option value="60">60 {{ t.minutes }}</option><option value="120">120 {{ t.minutes }}</option></select></label></div>
 {% elif section == "application" %}
-<div class="group"><label class="line"><span>{{ t.default_tab }}</span><select data-pref="defaultTab"><option value="/">{{ t.chats }}</option><option value="/projets/">{{ t.projects }}</option><option value="/code/">{{ t.code }}</option><option value="/artefacts/">{{ t.artifacts }}</option></select></label><label class="line"><span>{{ t.haptic }}</span><input type="checkbox" class="switch" data-pref="haptic" data-default="1"></label><label class="line"><span>{{ t.fullscreen }}</span><input type="checkbox" class="switch" data-pref="fullscreen" data-default="0"></label></div>
+<div class="group"><label class="line"><span>{{ t.default_tab }}</span><select data-pref="defaultTab"><option value="/">{{ t.chats }}</option><option value="/projets/">{{ t.projects }}</option><option value="/code/">{{ t.code }}</option><option value="/artefacts/">{{ t.artifacts }}</option></select></label><label class="line"><span>{{ t.haptic }}</span><input type="checkbox" class="switch" data-pref="haptic" data-default="1"></label></div>
 {% elif section == "voix" %}
 <div class="group"><label class="line"><span>{{ t.dictation }}</span><select data-pref="dictLang"><option value="">{{ t.auto }}</option><option value="fr-FR">Français</option><option value="en-US">English</option><option value="es-DO">Español</option></select></label><label class="line"><span>{{ t.read_speed }}</span><select data-pref="rate"><option value="1">{{ t.normal }}</option><option value="0.8">{{ t.slow }}</option><option value="1.3">{{ t.fast }}</option></select></label></div>
 {% endif %}

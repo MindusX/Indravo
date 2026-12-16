@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from chat import auth, views
+from chat import auth, tranzak, verify, views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -10,6 +10,14 @@ urlpatterns = [
         authentication_form=auth.EmailLoginForm, redirect_authenticated_user=True), name="login"),
     path("deconnexion/", auth_views.LogoutView.as_view(), name="logout"),
     path("inscription/", views.signup, name="signup"),
+    path("inscription/code/", verify.verify_code, name="verify_code"),
+    path("forfaits/", tranzak.plans, name="plans"),
+    path("forfaits/payer/", tranzak.checkout, name="checkout"),
+    path("forfaits/paiement/<str:reference>/", tranzak.pay, name="pay"),
+    path("forfaits/etat/<str:reference>/", tranzak.payment_status, name="payment_status"),
+    # sans « / » final : adresses à saisir telles quelles chez Tranzak
+    path("payment/pending", tranzak.payment_return, name="payment_return"),
+    path("api/webhooks/tranzak", tranzak.webhook, name="tranzak_webhook"),
     path("connexion/google/", auth.google_start, name="google_start"),
     path("connexion/google/retour/", auth.google_callback, name="google_callback"),
     path("mot-de-passe/", auth_views.PasswordResetView.as_view(), name="password_reset"),

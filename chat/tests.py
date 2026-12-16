@@ -1,10 +1,12 @@
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
 from .llm import parse_stream
-from .models import Conversation
+from .models import Conversation, Payment, Profile
+from .tranzak import fulfill
 
 
 class ChatTests(TestCase):
@@ -35,7 +37,7 @@ class ChatTests(TestCase):
                     "notifications", "confidentialite", "bien-etre", "application", "voix"]
         urls = ["/", "/?prive=1", "/discussions/", "/projets/", "/code/", "/artefacts/", "/connecteurs/",
                 "/parametres/", "/aide/", "/confidentialite/", "/etat-api/", "/telecharger/",
-                "/hors-ligne/", "/legal/conditions/", "/sw.js"]
+                "/hors-ligne/", "/legal/conditions/", "/sw.js", "/forfaits/"]
         urls += [f"/parametres/{s}/" for s in sections]
         for lang in ("fr", "en", "es"):
             self.client.cookies["lang"] = lang
@@ -49,6 +51,36 @@ class ChatTests(TestCase):
         self.client.logout()
         login = {"username": "LEA@example.com", "password": "Mot-de-passe-solide-1"}
         self.assertEqual(self.client.post("/connexion/", login, secure=True).status_code, 302)
+
+    def test_email_code_activates_account(self):
+        data = {"username": "max@example.com", "password1": "Mot-de-passe-solide-1", "password2": "Mot-de-passe-solide-1"}
+        with patch("chat.mailer.is_configured", return_value=True), \
+                patch("chat.mailer.send_mail", return_value=True) as sent, \
+                patch("chat.verify.secrets.randbelow", return_value=123456):
+            self.client.post("/inscription/", data, secure=True)
+            self.assertFalse(User.objects.get(username="max@example.com").is_active)
+            self.client.post("/inscription/code/", {"code": "000000"}, secure=True)
+            self.assertNotIn("_auth_user_id", self.client.session)
+            self.client.post("/inscription/code/", {"code": "123456"}, secure=True)
+        self.assertIn("_auth_user_id", self.client.session)
+        self.assertTrue(sent.called)
+
+    def test_payment_activates_plan_once(self):
+        payment = Payment.objects.create(user=self.user, reference="IV-1", transaction_id="tx1",
+                                         plan="pro", method="card", amount=Decimal("10.00"), currency="USD")
+        remote = {"transaction_id": "tx1", "reference": "IV-1", "amount": 10.0, "currency": "USD", "status": "completed",
+                  "metadata": {"platform": "indravo", "user_id": self.user.pk, "plan_type": "pro"}}
+        with self.assertRaises(ValueError):
+            fulfill(payment, {**remote, "amount": 1})
+        self.assertTrue(fulfill(payment, remote))
+        until = Profile.objects.get(user=self.user).plan_until
+        self.assertTrue(fulfill(payment, remote))
+        self.assertEqual(Profile.objects.get(user=self.user).plan_until, until)
+
+    @override_settings(TRANZAK_WEBHOOK_SECRET="s")
+    def test_webhook_refuses_bad_signature(self):
+        response = self.client.post("/api/webhooks/tranzak", "{}", content_type="application/json", secure=True)
+        self.assertEqual(response.status_code, 403)
 
     def test_anonymous_pages(self):
         for url in ("/connexion/", "/inscription/", "/telecharger/", "/mot-de-passe/", "/confidentialite/"):

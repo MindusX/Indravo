@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% load static %}
+{% block content %}<div class="page">
+<div class="center">{% if payment.status == "paid" %}<h1>✓</h1><p>{{ t.pay_ok }}</p>
+{% elif payment.status == "failed" %}<p class="err">{{ t.pay_fail }}</p>
+{% else %}<p>{{ t.pay_wait }}</p><a class="button" href="{% url 'payment_status' payment.reference %}">{{ t.check_again }}</a>{% endif %}
+<p class="dim">{{ payment.reference }}</p><a href="{% url 'plans' %}">{{ t.plans }}</a></div>
+</div>{% endblock %}

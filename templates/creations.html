@@ -1,5 +1,0 @@
-{% extends "base.html" %}
-{% block content %}<div class="page">
-<h2>{{ t.creations }}</h2>
-{% for i in items %}<div class="item"><a href="{% url 'conversation' i.conversation.pk %}">{{ i.conversation.title }}</a><pre>{{ i.code }}</pre><button type="button" data-copy>{{ t.copy }}</button></div>{% empty %}<p>{{ t.nothing }}</p>{% endfor %}
-</div>{% endblock %}

@@ -32,11 +32,22 @@ et les textes de confidentialité dans chat/i18n.py.
 2. URI de redirection autorisé : https://indravo.indpns.com/connexion/google/retour/
 3. Renseigner GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET sur Render.
 Sans ces variables, le bouton Google reste désactivé.
-Un compte e-mail existant n'est jamais lié automatiquement : l'utilisateur se connecte
-puis choisit « Lier mon compte Google » dans Paramètres > Compte.
+Un compte e-mail n'est lié automatiquement que si son adresse a été confirmée par code.
+Sinon l'utilisateur se connecte puis choisit « Lier mon compte Google » dans Paramètres > Compte.
+
+## Paiements Tranzak
+Créer chez Tranzak un « Website » propre à Indravo (ne pas réutiliser celui de Mindus Forge).
+- Callback URL : https://indravo.indpns.com/api/webhooks/tranzak
+- Return URL : https://indravo.indpns.com/payment/pending
+Commencer avec une clé tk_test_. Attention : en mode test, les cartes de test activent
+réellement le forfait dans Indravo. Ne pas ouvrir au public avec une clé de test.
+
+## E-mails
+Brevo : valider une adresse expéditeur, créer une clé API, renseigner BREVO_API_KEY et
+MAIL_FROM. Render bloque les ports SMTP sur les services gratuits : préférer Brevo ou Resend.
 
 ## Pas encore inclus
-Vérification de l'adresse e-mail, blocage des essais répétés de mot de passe, PDF et images,
-recherche web, exécution de code, connecteurs réels (affichés « Bientôt »), paiements,
-mode vocal en conversation, Indpns Auth. Les conditions et la politique d'utilisation sont
+Blocage des essais répétés de mot de passe, PDF et images,
+recherche web, exécution de code, connecteurs réels (affichés « Bientôt »),
+renouvellement automatique, mode vocal en conversation, Indpns Auth. Les conditions et la politique d'utilisation sont
 des textes courts à faire relire avant l'ouverture au public.

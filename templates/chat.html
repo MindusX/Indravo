@@ -9,7 +9,7 @@
       {% if incognito %}<span class="mark"><svg class="i"><use href="#i-ghost"/></svg></span><h2>{{ t.incognito }}</h2><p>{{ t.incognito_help }}</p>
       {% else %}<img class="mark" src="{% static 'logo.svg' %}" alt="">
       <h2 id="greeting" data-morning="{{ t.morning }}" data-afternoon="{{ t.afternoon }}" data-evening="{{ t.evening }}" data-name="{{ display_name }}">{{ t.how_help }}</h2>
-      <a class="pill" href="{% url 'settings_section' 'facturation' %}">{{ t.plan_free }} · <strong>{{ t.upgrade }}</strong></a>{% endif %}
+      <a class="pill" href="{% url 'plans' %}">{% if plan %}{{ plan|title }}{% else %}{{ t.plan_free }} · <strong>{{ t.upgrade }}</strong>{% endif %}</a>{% endif %}
     </div>{% endfor %}</div>
     <button type="button" id="bottom" class="circle" hidden title="{{ t.bottom }}">↓</button>
     <form id="form" method="post" action="{% url 'send' %}" data-error="{{ t.error }}" data-copy-label="{{ t.copy }}" data-copied="{{ t.copied }}" data-preview="{{ t.preview }}" data-reuse="{{ t.reuse }}" data-listen="{{ t.listen }}" data-toolarge="{{ t.toolarge }}" data-lang-code="{{ lang }}">
