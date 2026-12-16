@@ -1,12 +1,12 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load static %}
 {% block content %}<div class="page">
-<h2>{{ project.name }}</h2>
+<h1>{{ project.name }}</h1>
 <a class="button" href="{% url 'home' %}?projet={{ project.pk }}">{{ t.new_chat }}</a>
 <form method="post">{% csrf_token %}
   <label>{{ t.name }}<input name="name" value="{{ project.name }}" maxlength="80"></label>
   <label>{{ t.instructions }}<textarea name="instructions" rows="6" maxlength="4000">{{ project.instructions }}</textarea></label>
   <button>{{ t.save }}</button>
 </form>
-{% for c in project.conversations.all %}<div class="item"><a href="{% url 'conversation' c.pk %}">{{ c.title }}</a></div>{% endfor %}
-<form method="post" data-confirm="{{ t.confirm }}">{% csrf_token %}<button name="action" value="delete">{{ t.delete }}</button></form>
+<div class="group">{% for c in project.conversations.all %}<a class="line" href="{% url 'conversation' c.pk %}">{{ c.title }}</a>{% endfor %}</div>
+<form method="post" data-confirm="{{ t.confirm }}">{% csrf_token %}<button class="danger" name="action" value="delete">{{ t.delete }}</button></form>
 </div>{% endblock %}

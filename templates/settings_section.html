@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% load static %}
+{% block top_left %}<a class="circle" href="{% url 'settings' %}" aria-label="{{ t.settings }}"><svg class="i"><use href="#i-back"/></svg></a><strong>{{ title }}</strong>{% endblock %}
+{% block content %}<div class="page">
+{% if section == "compte" %}
+<div class="center">{% include "avatar.html" %}<p class="dim">{{ user.username }}</p></div>
+<form method="post">{% csrf_token %}
+  <label class="button ghost center-btn">{{ t.photo }}<input type="file" id="photo" accept="image/*" hidden></label>
+  <input type="hidden" name="avatar" id="avatar">
+  <div class="group"><label class="line"><span>{{ t.full_name }}</span><input name="full_name" value="{{ profile.full_name }}" maxlength="80"></label>
+  <label class="line"><span>{{ t.nickname }}</span><input name="nickname" value="{{ profile.nickname }}" maxlength="40"></label></div>
+  <small class="dim">{{ t.nickname_help }}</small>
+  <button name="action" value="account">{{ t.save }}</button>
+</form>
+{% if google_on %}{% if not profile.google_sub %}<a class="button ghost" href="{% url 'google_start' %}">{{ t.link_google }}</a>{% endif %}{% endif %}
+{% if has_password %}<h3>{{ t.password }}</h3><form method="post">{% csrf_token %}{{ password_form.as_p }}<button name="action" value="password">{{ t.save }}</button></form>{% endif %}
+<form class="group" method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="line"><svg class="i"><use href="#i-out"/></svg><span>{{ t.logout }}</span></button></form>
+<h3>{{ t.delete_account }}</h3>
+<form method="post" data-confirm="{{ t.confirm }}">{% csrf_token %}
+  {% if has_password %}<input type="password" name="password" placeholder="{{ t.your_password }}" required>{% else %}<input name="password" placeholder="{{ t.type_delete }}" required>{% endif %}
+  <button class="danger" name="action" value="delete">{{ t.delete_account }}</button></form>
+{% elif section == "facturation" %}
+<div class="group"><div class="line"><span>{{ t.plan_free }}<small>{{ t.today }} : {{ count }} / {{ limit }}</small></span><em>✓</em></div></div>
+<progress value="{{ count }}" max="{{ limit }}"></progress>
+<div class="group upgrade"><h3>{{ t.plan_pro }}</h3><p>{{ t.upgrade_text }}</p><button type="button" disabled>{{ t.soon }}</button></div>
+{% elif section == "apparence" %}
+<form method="post">{% csrf_token %}
+  <p>{{ t.color }}</p>
+  <div class="swatches">
+    <label><input type="radio" name="theme" value="light"{% if theme == "light" %} checked{% endif %}><i class="sw light"></i>{{ t.light }}</label>
+    <label><input type="radio" name="theme" value="dark"{% if theme == "dark" %} checked{% endif %}><i class="sw dark"></i>{{ t.dark }}</label>
+    <label><input type="radio" name="theme" value="system"{% if theme == "system" %} checked{% endif %}><i class="sw system"></i>{{ t.system }}</label>
+  </div>
+  <label>{{ t.language }}<select name="lang">{% for code, label in languages %}<option value="{{ code }}"{% if code == lang %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <button name="action" value="appearance">{{ t.save }}</button>
+</form>
+<div class="group"><label class="line"><span>{{ t.font }}</span><select data-pref="font"><option value="">{{ t.f_default }}</option><option value="serif">{{ t.f_serif }}</option><option value="mono">{{ t.f_mono }}</option></select></label><label class="line"><span>{{ t.reply_font }}</span><select data-pref="replyFont"><option value="">{{ t.f_match }}</option><option value="serif">{{ t.f_serif }}</option><option value="mono">{{ t.f_mono }}</option></select></label></div>
+{% elif section == "indravo" %}
+<form method="post">{% csrf_token %}
+  <label>{{ t.instructions }}<textarea name="instructions" rows="5" maxlength="2000">{{ profile.instructions }}</textarea></label>
+  <label class="group line"><span>{{ t.use_memory }}</span><input type="checkbox" class="switch" name="use_memory"{% if profile.use_memory %} checked{% endif %}></label>
+  <button name="action" value="instructions">{{ t.save }}</button>
+</form>
+<h3>{{ t.memory }}</h3><p class="dim">{{ t.memory_help }}</p>
+<div class="group">{% for m in memories %}<form class="line" method="post">{% csrf_token %}<span>{{ m.content }}</span><input type="hidden" name="id" value="{{ m.pk }}"><button class="ghost" name="action" value="memory_delete">{{ t.delete }}</button></form>{% empty %}<p class="line">{{ t.nothing }}</p>{% endfor %}</div>
+<form class="row" method="post">{% csrf_token %}<input name="content" maxlength="500" required><button name="action" value="memory_add">{{ t.add }}</button></form>
+{% elif section == "capacites" %}
+<div class="group"><label class="line"><span>{{ t.html_preview }}</span><input type="checkbox" class="switch" data-pref="htmlPreview" data-default="1"></label><div class="line"><span>{{ t.files_cap }}</span><em>✓</em></div><div class="line"><span>{{ t.charts_cap }}</span><em>{{ t.soon }}</em></div><div class="line"><span>{{ t.web_cap }}</span><em>{{ t.soon }}</em></div><div class="line"><span>{{ t.exec_cap }}</span><em>{{ t.soon }}</em></div></div>
+{% elif section == "notifications" %}
+<div class="group"><label class="line"><span>{{ t.notify_replies }}<small>{{ t.notify_help }}</small></span><input type="checkbox" class="switch" data-pref="notify" data-default="0"></label></div>
+{% elif section == "confidentialite" %}
+<p>{{ t.privacy_1 }}</p><p>{{ t.privacy_2 }}</p>
+<div class="group"><a class="line" href="{% url 'export' %}"><svg class="i"><use href="#i-down"/></svg><span>{{ t.export }}</span></a><a class="line" href="{% url 'privacy' %}"><svg class="i"><use href="#i-shield"/></svg><span>{{ t.privacy }}</span></a><a class="line" href="{% url 'settings_section' 'compte' %}"><svg class="i"><use href="#i-user"/></svg><span>{{ t.delete_account }}</span></a></div>
+{% elif section == "bien-etre" %}
+<div class="group"><label class="line"><span>{{ t.break }}</span><select data-pref="breakMinutes"><option value="0">{{ t.never }}</option><option value="30">30 {{ t.minutes }}</option><option value="60">60 {{ t.minutes }}</option><option value="120">120 {{ t.minutes }}</option></select></label></div>
+{% elif section == "application" %}
+<div class="group"><label class="line"><span>{{ t.default_tab }}</span><select data-pref="defaultTab"><option value="/">{{ t.chats }}</option><option value="/projets/">{{ t.projects }}</option><option value="/code/">{{ t.code }}</option><option value="/artefacts/">{{ t.artifacts }}</option></select></label><label class="line"><span>{{ t.haptic }}</span><input type="checkbox" class="switch" data-pref="haptic" data-default="1"></label><label class="line"><span>{{ t.fullscreen }}</span><input type="checkbox" class="switch" data-pref="fullscreen" data-default="0"></label></div>
+{% elif section == "voix" %}
+<div class="group"><label class="line"><span>{{ t.dictation }}</span><select data-pref="dictLang"><option value="">{{ t.auto }}</option><option value="fr-FR">Français</option><option value="en-US">English</option><option value="es-DO">Español</option></select></label><label class="line"><span>{{ t.read_speed }}</span><select data-pref="rate"><option value="1">{{ t.normal }}</option><option value="0.8">{{ t.slow }}</option><option value="1.3">{{ t.fast }}</option></select></label></div>
+{% endif %}
+</div>{% endblock %}

@@ -1,9 +1,20 @@
-{% extends "base.html" %}
-{% block body %}
+{% extends "base.html" %}{% load static %}
+{% block body %}<div class="auth">
 <div class="card">
-  <h1>Indravo</h1>
-  <p>{% for code, label in languages %}<button type="button" data-lang="{{ code }}">{{ label }}</button> {% endfor %}</p>
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button>{{ t.login }}</button></form>
-  <p><a href="{% url 'signup' %}">{{ t.signup }}</a></p>
-</div>
-{% endblock %}
+  <img class="mark" src="{% static 'logo.svg' %}" alt="Indravo">
+<h1>{{ t.login_title }}</h1><p class="dim">{{ t.login_sub }}</p>
+{% for m in messages %}<p class="err">{{ m }}</p>{% endfor %}
+{% if google_on %}<a class="button google" href="{% url 'google_start' %}"><b>G</b>{{ t.google }}</a>
+{% else %}<button type="button" class="button google" disabled><b>G</b>{{ t.google }}</button><small>{{ t.google_off }}</small>{% endif %}
+<div class="or"><span>{{ t.or }}</span></div>
+<form method="post">{% csrf_token %}{% for e in form.non_field_errors %}<p class="err">{{ e }}</p>{% endfor %}
+  <label>{{ t.email }}<input name="username" value="{{ form.username.value|default:'' }}" autocomplete="username" required></label>
+  <label>{{ t.pass }}<input type="password" name="password" autocomplete="current-password" required></label>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button>{{ t.login }}</button>
+</form>
+{% if email_on %}<p><a href="{% url 'password_reset' %}">{{ t.forgot }}</a></p>{% endif %}
+<p><a href="{% url 'signup' %}">{{ t.signup }}</a></p>
+  <p class="langs">{% for code, label in languages %}<button type="button" class="link" data-lang="{{ code }}">{{ label }}</button>{% endfor %}</p>
+  <p class="foot"><a href="{% url 'legal' 'conditions' %}">{{ t.terms }}</a><a href="{% url 'privacy' %}">{{ t.privacy }}</a><a href="{% url 'download' %}">{{ t.download }}</a></p>
+</div></div>{% endblock %}

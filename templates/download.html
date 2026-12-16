@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% load static %}
+{% block content %}<div class="page">
+<div class="center"><img class="mark big" src="{% static 'logo.svg' %}" alt="Indravo"><h1>{{ t.download }}</h1><p>{{ t.install_help }}</p>
+<button type="button" id="install" hidden>{{ t.install }}</button></div>
+<div class="group"><p class="line">{{ t.android }}</p><p class="line">{{ t.ios }}</p><p class="line">{{ t.desktop }}</p></div>
+</div>{% endblock %}

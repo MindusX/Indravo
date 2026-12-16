@@ -1,27 +1,32 @@
 {% extends "base.html" %}{% load static %}
-{% block recent %}{% for c in conversations %}<a href="{% url 'conversation' c.pk %}" data-date="{{ c.created|date:'c' }}"{% if c.pk == current.pk %} class="active"{% endif %}>{{ c.title }}</a>{% endfor %}{% endblock %}
+{% block top_right %}<a class="circle" href="{% url 'chats' %}" aria-label="{{ t.search }}"><svg class="i"><use href="#i-search"/></svg></a>
+{% if incognito %}<a class="circle solid" href="{% url 'home' %}" aria-label="{{ t.close }}"><svg class="i"><use href="#i-ghost"/></svg></a>{% else %}<a class="circle" href="{% url 'home' %}?prive=1" aria-label="{{ t.incognito }}"><svg class="i"><use href="#i-ghost"/></svg></a>{% endif %}{% endblock %}
 {% block content %}
 <div class="chat">
   <section class="column">
     {% if project %}<p class="project"><a href="{% url 'project' project.pk %}">{{ project.name }}</a></p>{% endif %}
     <div id="messages">{% for m in history %}<div class="msg {{ m.role }}">{{ m.content }}</div>{% empty %}<div id="empty">
-      <span class="logo big">I</span><h2>{{ t.how_help }}</h2><p>{{ t.sub }}</p>
-      <div class="ideas"><button type="button" data-idea>{{ t.s1 }}</button><button type="button" data-idea>{{ t.s2 }}</button><button type="button" data-idea>{{ t.s3 }}</button><button type="button" data-idea>{{ t.s4 }}</button></div>
+      {% if incognito %}<span class="mark"><svg class="i"><use href="#i-ghost"/></svg></span><h2>{{ t.incognito }}</h2><p>{{ t.incognito_help }}</p>
+      {% else %}<img class="mark" src="{% static 'logo.svg' %}" alt="">
+      <h2 id="greeting" data-morning="{{ t.morning }}" data-afternoon="{{ t.afternoon }}" data-evening="{{ t.evening }}" data-name="{{ display_name }}">{{ t.how_help }}</h2>
+      <a class="pill" href="{% url 'settings_section' 'facturation' %}">{{ t.plan_free }} · <strong>{{ t.upgrade }}</strong></a>{% endif %}
     </div>{% endfor %}</div>
-    <button type="button" id="bottom" class="ghost" hidden title="{{ t.bottom }}">↓</button>
-    <form id="form" method="post" action="{% url 'send' %}" data-error="{{ t.error }}" data-copy-label="{{ t.copy }}" data-copied="{{ t.copied }}" data-preview="{{ t.preview }}" data-reuse="{{ t.reuse }}" data-toolarge="{{ t.toolarge }}" data-lang-code="{{ lang }}" data-drop="{{ t.drop }}">
+    <button type="button" id="bottom" class="circle" hidden title="{{ t.bottom }}">↓</button>
+    <form id="form" method="post" action="{% url 'send' %}" data-error="{{ t.error }}" data-copy-label="{{ t.copy }}" data-copied="{{ t.copied }}" data-preview="{{ t.preview }}" data-reuse="{{ t.reuse }}" data-listen="{{ t.listen }}" data-toolarge="{{ t.toolarge }}" data-lang-code="{{ lang }}">
       {% csrf_token %}
       <input type="hidden" name="conversation" value="{{ current.pk|default:'' }}">
       <input type="hidden" name="project" value="{{ project.pk|default:'' }}">
+      <input type="hidden" name="incognito" value="{% if incognito %}1{% endif %}">
       <div id="chips"></div>
       <textarea name="message" rows="1" maxlength="8000" placeholder="{{ t.placeholder }}" aria-label="{{ t.placeholder }}"></textarea>
       <div class="tools">
-        <label class="round" title="{{ t.attach }}">+<input type="file" id="files" multiple hidden accept=".txt,.md,.csv,.json,.py,.js,.ts,.html,.css,.sql,.yml,.yaml,.log,.java,.php,text/*"></label>
-        <button type="button" class="round wide" id="voice" hidden>{{ t.voice }}</button>
-        <button type="button" class="round wide" id="regen"{% if not current %} hidden{% endif %}>↻ {{ t.regen }}</button>
+        <label class="circle small" title="{{ t.attach }}"><svg class="i"><use href="#i-plus"/></svg><input type="file" id="files" multiple hidden accept=".txt,.md,.csv,.json,.py,.js,.ts,.html,.css,.sql,.yml,.yaml,.log,.java,.php,text/*"></label>
+        <select name="style" aria-label="{{ t.style }}" data-pref="style"><option value="">Indravo · {{ t.normal }}</option><option value="concise">Indravo · {{ t.concise }}</option><option value="detailed">Indravo · {{ t.detailed }}</option></select>
+        <button type="button" class="circle small" id="regen"{% if not current %} hidden{% endif %} title="{{ t.regen }}">↻</button>
         <span class="grow"></span>
-        <button id="send" class="round go" title="{{ t.send }}" aria-label="{{ t.send }}" disabled>↑</button>
-        <button type="button" id="stop" class="round go" title="{{ t.stop }}" aria-label="{{ t.stop }}" hidden>■</button>
+        <button type="button" class="circle small" id="voice" hidden title="{{ t.voice }}"><svg class="i"><use href="#i-mic"/></svg></button>
+        <button id="send" class="circle small solid" title="{{ t.send }}" aria-label="{{ t.send }}" disabled><svg class="i"><use href="#i-up"/></svg></button>
+        <button type="button" id="stop" class="circle small solid" title="{{ t.stop }}" aria-label="{{ t.stop }}" hidden><svg class="i"><use href="#i-stop"/></svg></button>
       </div>
     </form>
     <small>{{ t.notice }}</small>

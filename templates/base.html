@@ -2,40 +2,49 @@
 <html lang="{{ lang }}" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Indravo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101115">
+  <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+  <link rel="icon" href="{% static 'logo.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'icon-180.png' %}">
   <link rel="stylesheet" href="{% static 'style.css' %}">
+  <title>Indravo</title>
 </head>
-<body>{% block body %}
+<body data-break="{{ t.break_msg }}">{% include "icons.html" %}{% block body %}
 <div class="layout">
-  <aside class="side" id="side">
-    <div class="brand"><span class="logo">I</span>Indravo</div>
+  <aside class="side">
+    <a class="wordmark" href="{% url 'home' %}"><img src="{% static 'logo.svg' %}" alt="">Indravo</a>
+    <div class="scroll">
     {% if user.is_authenticated %}
-    <a class="new" href="{% url 'home' %}">+ {{ t.new_chat }}</a>
-    <input type="search" id="filter" placeholder="{{ t.search }}" aria-label="{{ t.search }}">
-    <nav>
-      <a href="{% url 'chats' %}">{{ t.chats }}</a>
-      <a href="{% url 'projects' %}">{{ t.projects }}</a>
-      <a href="{% url 'creations' %}">{{ t.creations }}</a>
-      <a href="{% url 'usage' %}">{{ t.usage }}</a>
-      {% if user.is_superuser %}<a href="{% url 'status' %}">{{ t.status }}</a>{% endif %}
-    </nav>
-    <div class="recent" id="recent" data-today="{{ t.d_today }}" data-week="{{ t.d_week }}" data-older="{{ t.d_older }}">{% block recent %}{% endblock %}</div>
-    <div class="account">
-      <a href="{% url 'settings' %}"><span class="avatar">{{ user.username|slice:":1"|upper }}</span>{{ user.username }}</a>
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="ghost">{{ t.logout }}</button></form>
+      <nav><a href="{% url 'chats' %}"><svg class="i"><use href="#i-chat"/></svg><span>{{ t.chats }}</span></a><a href="{% url 'projects' %}"><svg class="i"><use href="#i-folder"/></svg><span>{{ t.projects }}</span></a><a href="{% url 'code' %}"><svg class="i"><use href="#i-code"/></svg><span>{{ t.code }}</span></a><a href="{% url 'artifacts' %}"><svg class="i"><use href="#i-art"/></svg><span>{{ t.artifacts }}</span></a></nav>
+      <h4>{{ t.recents }}</h4>
+      <div id="recent">{% for c in recents %}<a class="recent" href="{% url 'conversation' c.pk %}">{{ c.title }}</a>{% endfor %}</div>
+      <a class="recent dim" href="{% url 'chats' %}">{{ t.show_more }}</a>
+      <h4>{{ t.more }}</h4>
+      <nav><a href="{% url 'connectors' %}"><svg class="i"><use href="#i-plug"/></svg><span>{{ t.connectors }}</span></a><a href="{% url 'download' %}"><svg class="i"><use href="#i-down"/></svg><span>{{ t.download }}</span></a>{% if user.is_superuser %}<a href="{% url 'status' %}"><svg class="i"><use href="#i-info"/></svg><span>{{ t.status }}</span></a>{% endif %}</nav>
+    {% else %}<nav><a href="{% url 'login' %}">{{ t.login }}</a><a href="{% url 'download' %}">{{ t.download }}</a></nav>{% endif %}
     </div>
-    {% else %}<a href="{% url 'login' %}">{{ t.login }}</a>{% endif %}
-    <div class="foot"><a href="{% url 'help' %}">{{ t.help }}</a><a href="{% url 'privacy' %}">{{ t.privacy }}</a></div>
+    {% if user.is_authenticated %}<div class="dock">
+      <a class="circle" href="{% url 'settings' %}" aria-label="{{ t.settings }}"><svg class="i"><use href="#i-gear"/></svg></a>
+      <form action="{% url 'chats' %}"><input type="search" name="q" placeholder="{{ t.search }}" aria-label="{{ t.search }}"></form>
+      <a class="circle solid" href="{% url 'home' %}" aria-label="{{ t.new_chat }}"><svg class="i"><use href="#i-edit"/></svg></a>
+    </div>{% endif %}
   </aside>
   <div class="shade" data-menu></div>
   <main>
-    <header><button type="button" class="ghost burger" data-menu aria-label="{{ t.menu }}">☰</button><span></span><button type="button" class="ghost" data-theme-toggle title="{{ t.toggle }}" aria-label="{{ t.toggle }}">◐</button></header>
+    <header>
+      {% block top_left %}<button type="button" class="circle" data-menu aria-label="{{ t.menu }}"><svg class="i"><use href="#i-menu"/></svg></button>{% endblock %}
+      <div class="top-right">{% block top_right %}{% endblock %}</div>
+    </header>
     {% for m in messages %}<p class="flash">{{ m }}</p>{% endfor %}
     {% block content %}{% endblock %}
+    {% if user.is_authenticated %}<nav class="tabs">
+      <a href="{% url 'home' %}" aria-label="{{ t.chats }}"><svg class="i"><use href="#i-chat"/></svg></a><a href="{% url 'projects' %}" aria-label="{{ t.projects }}"><svg class="i"><use href="#i-folder"/></svg></a><a href="{% url 'code' %}" aria-label="{{ t.code }}"><svg class="i"><use href="#i-code"/></svg></a><a href="{% url 'artifacts' %}" aria-label="{{ t.artifacts }}"><svg class="i"><use href="#i-art"/></svg></a>
+    </nav>{% endif %}
   </main>
 </div>
 {% endblock %}
+<div id="toast" hidden></div>
 <script src="{% static 'app.js' %}"></script>
 </body>
 </html>

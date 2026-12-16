@@ -1,10 +1,9 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load static %}
 {% block content %}<div class="page">
-<h2>{{ t.chats }}</h2>
-<form class="row"><input name="q" value="{{ q }}" placeholder="{{ t.search }}"><button>{{ t.search }}</button></form>
-{% for c in items %}<div class="item">
-  <a href="{% url 'conversation' c.pk %}">{{ c.title }}</a>
+<h1>{{ t.chats }}</h1>
+<form><input type="search" name="q" value="{{ q }}" placeholder="{{ t.search }}"></form>
+<div class="group">{% for c in items %}<details class="line"><summary><a href="{% url 'conversation' c.pk %}">{{ c.title }}</a><span>⋯</span></summary>
   <form class="row" method="post" action="{% url 'rename' c.pk %}">{% csrf_token %}<input name="title" value="{{ c.title }}" maxlength="80"><button>{{ t.rename }}</button></form>
-  <form method="post" action="{% url 'delete' c.pk %}" data-confirm="{{ t.confirm }}">{% csrf_token %}<button>{{ t.delete }}</button></form>
-</div>{% empty %}<p>{{ t.nothing }}</p>{% endfor %}
+  <form method="post" action="{% url 'delete' c.pk %}" data-confirm="{{ t.confirm }}">{% csrf_token %}<button class="danger">{{ t.delete }}</button></form>
+</details>{% empty %}<p class="line">{{ t.nothing }}</p>{% endfor %}</div>
 </div>{% endblock %}

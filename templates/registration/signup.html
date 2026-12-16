@@ -1,10 +1,19 @@
-{% extends "base.html" %}
-{% block body %}
+{% extends "base.html" %}{% load static %}
+{% block body %}<div class="auth">
 <div class="card">
-  <h1>Indravo</h1>
-  <p>{% for code, label in languages %}<button type="button" data-lang="{{ code }}">{{ label }}</button> {% endfor %}</p>
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button>{{ t.signup }}</button></form>
-  <p>{{ t.accept }} <a href="{% url 'privacy' %}">{{ t.privacy }}</a></p>
-  <p><a href="{% url 'login' %}">{{ t.have_account }}</a></p>
-</div>
-{% endblock %}
+  <img class="mark" src="{% static 'logo.svg' %}" alt="Indravo">
+<h1>{{ t.signup_title }}</h1><p class="dim">{{ t.signup_sub }}</p>
+{% if google_on %}<a class="button google" href="{% url 'google_start' %}"><b>G</b>{{ t.google }}</a>
+{% else %}<button type="button" class="button google" disabled><b>G</b>{{ t.google }}</button><small>{{ t.google_off }}</small>{% endif %}
+<div class="or"><span>{{ t.or }}</span></div>
+<form method="post">{% csrf_token %}{% for e in form.non_field_errors %}<p class="err">{{ e }}</p>{% endfor %}
+  <label>{{ t.email }}<input type="email" name="username" value="{{ form.username.value|default:'' }}" autocomplete="email" required></label>{% for e in form.username.errors %}<p class="err">{{ e }}</p>{% endfor %}
+  <label>{{ t.pass }}<input type="password" name="password1" autocomplete="new-password" minlength="8" required></label>{% for e in form.password1.errors %}<p class="err">{{ e }}</p>{% endfor %}
+  <label>{{ t.pass2 }}<input type="password" name="password2" autocomplete="new-password" required></label>{% for e in form.password2.errors %}<p class="err">{{ e }}</p>{% endfor %}
+  <button>{{ t.signup }}</button>
+</form>
+<small>{{ t.accept }}</small>
+<p><a href="{% url 'login' %}">{{ t.have_account }}</a></p>
+  <p class="langs">{% for code, label in languages %}<button type="button" class="link" data-lang="{{ code }}">{{ label }}</button>{% endfor %}</p>
+  <p class="foot"><a href="{% url 'legal' 'conditions' %}">{{ t.terms }}</a><a href="{% url 'privacy' %}">{{ t.privacy }}</a><a href="{% url 'download' %}">{{ t.download }}</a></p>
+</div></div>{% endblock %}

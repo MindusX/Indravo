@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 const label = form.dataset;
 let controller = null;
 let files = [];
+const privateChat = form.elements.incognito.value === "1";
+const memory = []; // discussion privée : conservée seulement dans cette page
 
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -57,7 +59,7 @@ function codeBlock(lang, code) {
   const wrap = el("div", "", "code");
   const bar = el("div", "", "row");
   bar.append(el("span", lang || "code"), el("span", "", "grow"), copyButton(() => code));
-  if (lang === "html" || lang === "svg") {
+  if ((lang === "html" || lang === "svg") && prefs.get("htmlPreview", "1") === "1") {
     bar.append(button(label.preview, () => {
       $("panel").querySelector("iframe").srcdoc = code; // iframe isolé (sandbox)
       $("panel").hidden = false;
@@ -107,6 +109,15 @@ function render(node, text) {
   }
   const actions = el("div", "", "actions");
   actions.append(copyButton(() => text));
+  if ("speechSynthesis" in window) {
+    actions.append(button(label.listen, () => {
+      if (speechSynthesis.speaking) return speechSynthesis.cancel();
+      const speech = new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?```/g, "").replace(/[*#`|]/g, ""));
+      speech.lang = label.langCode;
+      speech.rate = Number(prefs.get("rate", "1"));
+      speechSynthesis.speak(speech);
+    }));
+  }
   node.append(body, actions);
 }
 
@@ -133,7 +144,7 @@ function add(role, text) {
 function busy(state) {
   $("send").hidden = state;
   $("stop").hidden = !state;
-  $("regen").hidden = state || !form.elements.conversation.value;
+  $("regen").hidden = state || (privateChat ? !memory.length : !form.elements.conversation.value);
 }
 
 function grow() {
@@ -144,6 +155,7 @@ function grow() {
 
 async function ask(data, reply) {
   controller = new AbortController();
+  if (privateChat) data.set("history", JSON.stringify(memory.slice(-20)));
   busy(true);
   let text = "";
   reply.replaceChildren(el("div", "", "typing"));
@@ -155,19 +167,16 @@ async function ask(data, reply) {
       reply.textContent = error.error || label.error;
       return;
     }
-    if (!form.elements.conversation.value) {
+    if (id !== "incognito" && !form.elements.conversation.value) {
       const link = el("a", box.querySelector(".msg.user .bubble").textContent.slice(0, 80), "active");
       link.href = "/c/" + id + "/";
-      const recent = $("recent");
-      let title = recent.querySelector("h4");
-      if (title?.textContent !== recent.dataset.today) {
-        title = el("h4", recent.dataset.today);
-        recent.prepend(title);
-      }
-      title.after(link);
+      link.classList.add("recent");
+      $("recent").prepend(link);
     }
-    form.elements.conversation.value = id;
-    history.replaceState(null, "", "/c/" + id + "/");
+    if (id !== "incognito") {
+      form.elements.conversation.value = id;
+      history.replaceState(null, "", "/c/" + id + "/");
+    }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     while (true) {
@@ -182,6 +191,13 @@ async function ask(data, reply) {
     if (error.name !== "AbortError") reply.textContent = label.error;
     else if (!text) reply.textContent = "";
   } finally {
+    if (privateChat && text) {
+      if (!data.get("regenerate")) memory.push({ role: "user", content: data.get("message") });
+      memory.push({ role: "assistant", content: text });
+    }
+    if (document.hidden && text && prefs.get("notify") === "1") {
+      navigator.serviceWorker?.ready.then((sw) => sw.showNotification("Indravo", { body: text.slice(0, 120), icon: "/static/icon-192.png" }));
+    }
     controller = null;
     busy(false);
   }
@@ -194,6 +210,8 @@ form.addEventListener("submit", (event) => {
   const message = input.value + files.map((f) => `\n\n${f.name}\n\`\`\`\n${f.text}\n\`\`\``).join("");
   if (message.length > 30000) return alert(label.toolarge);
   data.set("message", message);
+  if (prefs.get("haptic", "1") === "1") navigator.vibrate?.(10);
+  if (prefs.get("fullscreen") === "1") document.body.classList.add("full");
   add("user", message);
   input.value = "";
   files = [];
@@ -208,6 +226,7 @@ $("regen").onclick = () => {
   if (controller) return;
   const data = new FormData(form);
   data.set("regenerate", "1");
+  if (privateChat && memory.at(-1)?.role === "assistant") memory.pop();
   const last = box.lastElementChild;
   const reply = last?.classList.contains("assistant") ? last : add("assistant", "");
   ask(data, reply);
@@ -250,7 +269,7 @@ if (Speech) {
   $("voice").hidden = false;
   $("voice").onclick = () => {
     const speech = new Speech();
-    speech.lang = { fr: "fr-FR", en: "en-US", es: "es-DO" }[label.langCode];
+    speech.lang = prefs.get("dictLang") || { fr: "fr-FR", en: "en-US", es: "es-DO" }[label.langCode];
     speech.onresult = (event) => { input.value = (input.value + " " + event.results[0][0].transcript).trim(); grow(); };
     speech.start();
   };
@@ -267,9 +286,7 @@ input.addEventListener("input", grow);
 box.addEventListener("scroll", () => ($("bottom").hidden = nearBottom()));
 $("bottom").onclick = down;
 $("close").onclick = () => ($("panel").hidden = true);
-for (const idea of box.querySelectorAll("[data-idea]")) {
-  idea.onclick = () => { input.value = idea.textContent; grow(); input.focus(); };
-}
+if (prefs.get("fullscreen") === "1" && form.elements.conversation.value) document.body.classList.add("full");
 for (const node of box.querySelectorAll(".msg.assistant")) render(node, node.textContent);
 for (const node of box.querySelectorAll(".msg.user")) userMessage(node, node.textContent);
 down();

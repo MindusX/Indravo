@@ -1,7 +1,6 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load static %}
 {% block content %}<div class="page">
-<h2>{{ t.status }}</h2>
-<p>API : <code>{{ host|default:t.missing }}</code></p>
-<p>Model : <code>{{ model|default:t.missing }}</code></p>
+<h1>{{ t.status }}</h1>
+<p>API : <code>{{ host|default:t.missing }}</code></p><p>Model : <code>{{ model|default:t.missing }}</code></p>
 <p>Key : {% if has_key %}{{ t.configured }}{% else %}{{ t.missing }}{% endif %}</p>
 </div>{% endblock %}

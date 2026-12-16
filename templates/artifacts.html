@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load static %}
+{% block content %}<div class="page">
+<h1>{{ t.artifacts }}</h1>
+<div class="grid">{% for b in items %}<div class="item"><iframe sandbox="" srcdoc="{{ b.code }}" loading="lazy" title="{{ b.lang }}"></iframe><a href="{% url 'conversation' b.conversation.pk %}">{{ b.conversation.title }}</a></div>{% empty %}<p>{{ t.nothing }}</p>{% endfor %}</div>
+</div>{% endblock %}

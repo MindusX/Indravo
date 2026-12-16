@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 from urllib.parse import urlsplit
@@ -6,17 +7,18 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
+from django.contrib.auth.forms import PasswordChangeForm
 from django.db import transaction
-from django.db.models import F, Sum
-from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
+from django.db.models import F, Q, Sum
+from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .i18n import LANGUAGES, TEXTS, lang_of
+from .auth import EmailSignupForm
 from .llm import stream_reply
-from .models import Conversation, Message, Profile, Project, Usage
+from .models import Conversation, Memory, Message, Profile, Project, Usage
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +32,7 @@ def privacy(request):
 
 
 def signup(request):
-    form = UserCreationForm(request.POST or None)
+    form = EmailSignupForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         login(request, form.save())
         return redirect("home")
@@ -47,7 +49,7 @@ def home(request, pk=None):
         project = get_object_or_404(Project, pk=pid, user=request.user)
     return render(request, "chat.html", {
         "project": project or (current.project if current else None),
-        "conversations": conversations[:30],
+        "incognito": not current and request.GET.get("prive") == "1",
         "current": current,
         "history": current.messages.all() if current else [],
     })
@@ -70,11 +72,66 @@ def take_quota(user):
         return Usage.objects.filter(pk=usage.pk, count__lt=settings.DAILY_LIMIT).update(count=F("count") + 1) == 1
 
 
+STYLES = {
+    "concise": "Réponds de façon brève et directe.",
+    "detailed": "Réponds de façon détaillée, avec des exemples.",
+}
+
+
+def build_extra(user, profile, style, project_instructions):
+    parts = [style, project_instructions]
+    if profile:
+        if profile.nickname:
+            parts.append(f"L'utilisateur souhaite être appelé : {profile.nickname}")
+        parts.append(profile.instructions)
+    if not profile or profile.use_memory:
+        notes = [f"- {m.content}" for m in Memory.objects.filter(user=user)[:30]]
+        if notes:
+            parts.append("À retenir sur l'utilisateur :\n" + "\n".join(notes))
+    return "\n".join(filter(None, parts))
+
+
+def send_incognito(request, text, style, t):
+    """Rien n'est écrit en base, hormis le compteur d'utilisation."""
+    try:
+        history = [
+            {"role": m["role"], "content": str(m["content"])[:30000]}
+            for m in json.loads(request.POST.get("history", "[]"))
+            if m["role"] in ("user", "assistant")
+        ][-20:]
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"error": t["error"]}, status=400)
+    if request.POST.get("regenerate") != "1":
+        if not text or len(text) > 30000:
+            return JsonResponse({"error": t["invalid"]}, status=400)
+        history.append({"role": "user", "content": text})
+    if not history:
+        return JsonResponse({"error": t["invalid"]}, status=400)
+    if not take_quota(request.user):
+        return JsonResponse({"error": t["limit"]}, status=429)
+
+    def generate():
+        try:
+            yield from stream_reply(history, style)
+        except Exception:
+            logger.exception("Erreur du fournisseur de modèle")
+            yield f"\n[{t['unavailable']}]"
+
+    response = StreamingHttpResponse(generate(), content_type="text/plain; charset=utf-8")
+    response["X-Conversation-Id"] = "incognito"
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"
+    return response
+
+
 @login_required
 @require_POST
 def send(request):
     t = TEXTS[lang_of(request)]
     text = request.POST.get("message", "").strip()
+    style = STYLES.get(request.POST.get("style", ""), "")
+    if request.POST.get("incognito") == "1":
+        return send_incognito(request, text, style, t)
     regenerate = request.POST.get("regenerate") == "1"
     if not regenerate and (not text or len(text) > 30000):
         return JsonResponse({"error": t["invalid"]}, status=400)
@@ -107,10 +164,8 @@ def send(request):
     history = [{"role": m.role, "content": m.content} for m in recent]
 
     profile = Profile.objects.filter(user=request.user).first()
-    extra = "\n".join(filter(None, [
-        profile.instructions if profile else "",
-        conversation.project.instructions if conversation.project else "",
-    ]))
+    extra = build_extra(request.user, profile, style,
+                        conversation.project.instructions if conversation.project else "")
 
     def generate():
         parts = []
@@ -142,7 +197,7 @@ def chats(request):
     q = request.GET.get("q", "").strip()
     items = Conversation.objects.filter(user=request.user)
     if q:
-        items = items.filter(title__icontains=q)
+        items = items.filter(Q(title__icontains=q) | Q(messages__content__icontains=q)).distinct()
     return render(request, "chats.html", {"items": items, "q": q})
 
 
@@ -181,49 +236,147 @@ def project_detail(request, pk):
     return render(request, "project.html", {"project": project})
 
 
-@login_required
-def creations(request):
-    found = []
-    replies = Message.objects.filter(conversation__user=request.user, role="assistant", content__contains="```")
+def code_blocks(user):
+    replies = Message.objects.filter(conversation__user=user, role="assistant", content__contains="```")
     for message in replies.select_related("conversation").order_by("-id")[:100]:
-        for code in re.findall(r"```[^\n]*\n(.*?)```", message.content, re.S):
-            found.append({"code": code, "conversation": message.conversation})
-    return render(request, "creations.html", {"items": found})
+        for lang, code in re.findall(r"```([\w+-]*)[^\n]*\n(.*?)```", message.content, re.S):
+            yield {"lang": lang.lower(), "code": code, "conversation": message.conversation}
 
 
 @login_required
-def settings_page(request):
+def code_page(request):
+    items = [b for b in code_blocks(request.user) if b["lang"] not in ("html", "svg")]
+    return render(request, "code.html", {"items": items})
+
+
+@login_required
+def artifacts(request):
+    items = [b for b in code_blocks(request.user) if b["lang"] in ("html", "svg")]
+    return render(request, "artifacts.html", {"items": items})
+
+
+CONNECTORS = [
+    ("Gmail", "E-mail"), ("Google Calendar", "Agenda"), ("Google Drive", "Fichiers"),
+    ("Google Sheets", "Tableurs"), ("Notion", "Notes"), ("GitHub", "Code"),
+    ("Slack", "Messagerie"), ("Canva", "Design"), ("WhatsApp", "Messagerie"),
+]
+
+
+@login_required
+def connectors(request):
+    return render(request, "connectors.html", {"items": CONNECTORS})
+
+
+SECTIONS = {
+    "compte": "account", "facturation": "billing", "apparence": "appearance",
+    "indravo": "yours", "capacites": "capabilities", "notifications": "notifications",
+    "confidentialite": "privacy", "bien-etre": "wellbeing", "application": "application",
+    "voix": "voice_set",
+}
+
+
+def set_cookie(response, name, value):
+    response.set_cookie(name, value, max_age=31536000, samesite="Lax", secure=not settings.DEBUG)
+
+
+@login_required
+def settings_home(request):
+    return render(request, "settings.html")
+
+
+@login_required
+def settings_section(request, section):
+    if section not in SECTIONS:
+        raise Http404
+    key = SECTIONS[section]
+    t = TEXTS[lang_of(request)]
     profile, _ = Profile.objects.get_or_create(user=request.user)
     action = request.POST.get("action")
-    t = TEXTS[lang_of(request)]
     password_form = PasswordChangeForm(request.user, request.POST if action == "password" else None)
-    if action == "preferences":
-        profile.instructions = request.POST.get("instructions", "")[:2000]
+    done = redirect("settings_section", section=section)
+    if action == "account":
+        profile.full_name = request.POST.get("full_name", "").strip()[:80]
+        profile.nickname = request.POST.get("nickname", "").strip()[:40]
+        avatar = request.POST.get("avatar", "")
+        if len(avatar) < 60000 and re.fullmatch(r"data:image/jpeg;base64,[A-Za-z0-9+/=]+", avatar):
+            profile.avatar = avatar
         profile.save()
-        response = redirect("settings")
-        lang = request.POST.get("lang")
+    elif action == "appearance":
+        lang, theme = request.POST.get("lang"), request.POST.get("theme")
         if lang in LANGUAGES:
-            response.set_cookie("lang", lang, max_age=31536000, samesite="Lax", secure=not settings.DEBUG)
-        response.set_cookie("theme", request.POST.get("theme", "dark")[:5], max_age=31536000, samesite="Lax", secure=not settings.DEBUG)
-        return response
-    if action == "password" and password_form.is_valid():
+            set_cookie(done, "lang", lang)
+        if theme in ("light", "dark", "system"):
+            set_cookie(done, "theme", theme)
+    elif action == "instructions":
+        profile.instructions = request.POST.get("instructions", "")[:2000]
+        profile.use_memory = request.POST.get("use_memory") == "on"
+        profile.save()
+    elif action == "memory_add":
+        content = request.POST.get("content", "").strip()[:500]
+        if content and Memory.objects.filter(user=request.user).count() < 30:
+            Memory.objects.create(user=request.user, content=content)
+    elif action == "memory_delete" and request.POST.get("id", "").isdecimal():
+        Memory.objects.filter(user=request.user, pk=request.POST["id"]).delete()
+    elif action == "password" and password_form.is_valid():
         update_session_auth_hash(request, password_form.save())
-        messages.success(request, t["saved"])
-        return redirect("settings")
-    if action == "delete":
-        if request.user.check_password(request.POST.get("password", "")):
-            user = request.user
+    elif action == "delete":
+        user = request.user
+        if user.has_usable_password():
+            ok = user.check_password(request.POST.get("password", ""))
+        else:
+            ok = request.POST.get("password", "") == user.username
+        if ok:
             logout(request)
             user.delete()
             return redirect("signup")
         messages.error(request, t["wrong_password"])
-    return render(request, "settings.html", {"profile": profile, "password_form": password_form})
+        return done
+    else:
+        action = None
+    if action and not (action == "password" and password_form.errors):
+        messages.success(request, t["saved"])
+        return done
+    today = Usage.objects.filter(user=request.user, day=timezone.localdate()).first()
+    return render(request, "settings_section.html", {
+        "section": section, "title": t[key], "profile": profile,
+        "password_form": password_form, "has_password": request.user.has_usable_password(),
+        "memories": Memory.objects.filter(user=request.user),
+        "count": today.count if today else 0, "limit": settings.DAILY_LIMIT,
+    })
+
+
+LEGAL = {"utilisation": ("usage_policy", "policy_text"), "conditions": ("terms", "terms_text"),
+         "licences": ("licenses", "licenses_text")}
+
+
+def legal(request, page):
+    if page not in LEGAL:
+        raise Http404
+    t = TEXTS[lang_of(request)]
+    title, body = LEGAL[page]
+    return render(request, "legal.html", {"title": t[title], "body": t[body]})
+
+
+def download(request):
+    return render(request, "download.html")
+
+
+def offline(request):
+    return render(request, "offline.html")
+
+
+def service_worker(request):
+    source = (settings.BASE_DIR / "static" / "sw.js").read_text(encoding="utf-8")
+    response = HttpResponse(source, content_type="text/javascript")
+    response["Cache-Control"] = "no-cache"
+    return response
 
 
 @login_required
 def export(request):
     data = {
         "username": request.user.username,
+        "memory": list(Memory.objects.filter(user=request.user).values_list("content", flat=True)),
         "instructions": getattr(Profile.objects.filter(user=request.user).first(), "instructions", ""),
         "projects": list(Project.objects.filter(user=request.user).values("name", "instructions")),
         "conversations": [
@@ -234,12 +387,6 @@ def export(request):
     response = JsonResponse(data, json_dumps_params={"ensure_ascii": False, "indent": 2})
     response["Content-Disposition"] = 'attachment; filename="indravo.json"'
     return response
-
-
-@login_required
-def usage(request):
-    today = Usage.objects.filter(user=request.user, day=timezone.localdate()).first()
-    return render(request, "usage.html", {"count": today.count if today else 0, "limit": settings.DAILY_LIMIT})
 
 
 def help_page(request):

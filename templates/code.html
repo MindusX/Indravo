@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load static %}
+{% block content %}<div class="page">
+<h1>{{ t.code }}</h1>
+{% for b in items %}<div class="item"><a href="{% url 'conversation' b.conversation.pk %}">{{ b.conversation.title }}</a><pre>{{ b.code }}</pre><button type="button" class="ghost" data-copy>{{ t.copy }}</button></div>{% empty %}<p>{{ t.nothing }}</p>{% endfor %}
+</div>{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% load static %}
+{% block content %}<div class="page">
+<h1>{{ t.connectors }}</h1><p class="dim">{{ t.connectors_help }}</p>
+<input type="search" id="connector-search" placeholder="{{ t.s_search }}">
+<div class="group">{% for name, kind in items %}<div class="line connector"><b class="letter">{{ name|slice:":1" }}</b><span>{{ name }}<small>{{ kind }}</small></span><em>{{ t.soon }}</em></div>{% endfor %}</div>
+</div>{% endblock %}

@@ -1,15 +1,16 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load static %}
+{% block top_right %}<details class="info"><summary class="circle" aria-label="Info"><svg class="i"><use href="#i-info"/></svg></summary><div class="popover">
+  <p>{{ t.version }} {{ app_version }}</p>
+  <a href="{% url 'legal' 'utilisation' %}">{{ t.usage_policy }}</a><a href="{% url 'legal' 'conditions' %}">{{ t.terms }}</a>
+  <a href="{% url 'privacy' %}">{{ t.privacy }}</a><a href="{% url 'legal' 'licences' %}">{{ t.licenses }}</a><a href="{% url 'help' %}">{{ t.help }}</a>
+</div></details>{% endblock %}
 {% block content %}<div class="page">
-<h2>{{ t.settings }}</h2>
-<form method="post">{% csrf_token %}
-  <label>{{ t.language }}<select name="lang">{% for code, label in languages %}<option value="{{ code }}"{% if code == lang %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <label>{{ t.theme }}<select name="theme"><option value="dark">{{ t.dark }}</option><option value="light"{% if theme == "light" %} selected{% endif %}>{{ t.light }}</option></select></label>
-  <label>{{ t.instructions }}<textarea name="instructions" rows="4" maxlength="2000">{{ profile.instructions }}</textarea></label>
-  <button name="action" value="preferences">{{ t.save }}</button>
-</form>
-<h3>{{ t.password }}</h3>
-<form method="post">{% csrf_token %}{{ password_form.as_p }}<button name="action" value="password">{{ t.save }}</button></form>
-<h3><a href="{% url 'export' %}">{{ t.export }}</a></h3>
-<h3>{{ t.delete_account }}</h3>
-<form method="post" data-confirm="{{ t.confirm }}">{% csrf_token %}<input type="password" name="password" placeholder="{{ t.your_password }}" required><button name="action" value="delete">{{ t.delete }}</button></form>
+<h1>{{ t.settings }}</h1>
+<a class="group line profile" href="{% url 'settings_section' 'compte' %}">{% include "avatar.html" %}<span>{{ display_name }}<small>{{ user.username }} · {{ t.free }}</small></span></a>
+<div class="group upgrade"><p>{{ t.upgrade_text }}</p><a class="button light" href="{% url 'settings_section' 'facturation' %}">{{ t.upgrade }}</a></div>
+<div class="group"><a class="line" href="{% url 'settings_section' 'compte' %}"><svg class="i"><use href="#i-user"/></svg><span>{{ t.account }}</span></a><a class="line" href="{% url 'settings_section' 'facturation' %}"><svg class="i"><use href="#i-card"/></svg><span>{{ t.billing }}</span></a></div>
+<div class="group"><a class="line" href="{% url 'settings_section' 'apparence' %}"><svg class="i"><use href="#i-palette"/></svg><span>{{ t.appearance }}</span></a><a class="line" href="{% url 'settings_section' 'indravo' %}"><svg class="i"><use href="#i-bell2"/></svg><span>{{ t.yours }}</span></a><a class="line" href="{% url 'settings_section' 'capacites' %}"><svg class="i"><use href="#i-bag"/></svg><span>{{ t.capabilities }}</span></a><a class="line" href="{% url 'settings_section' 'notifications' %}"><svg class="i"><use href="#i-bell"/></svg><span>{{ t.notifications }}</span></a><a class="line" href="{% url 'settings_section' 'confidentialite' %}"><svg class="i"><use href="#i-shield"/></svg><span>{{ t.privacy }}</span></a><a class="line" href="{% url 'settings_section' 'bien-etre' %}"><svg class="i"><use href="#i-heart"/></svg><span>{{ t.wellbeing }}</span></a></div>
+<div class="group"><a class="line" href="{% url 'connectors' %}"><svg class="i"><use href="#i-plug"/></svg><span>{{ t.connectors }}</span></a></div>
+<div class="group"><a class="line" href="{% url 'settings_section' 'application' %}"><svg class="i"><use href="#i-phone"/></svg><span>{{ t.application }}</span></a><a class="line" href="{% url 'settings_section' 'voix' %}"><svg class="i"><use href="#i-wave"/></svg><span>{{ t.voice_set }}</span></a><a class="line" href="{% url 'download' %}"><svg class="i"><use href="#i-down"/></svg><span>{{ t.download }}</span></a></div>
+<form class="group" method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="line danger"><svg class="i"><use href="#i-out"/></svg><span>{{ t.logout }}</span></button></form>
 </div>{% endblock %}

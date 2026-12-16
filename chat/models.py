@@ -5,6 +5,20 @@ from django.db import models
 class Profile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     instructions = models.TextField(blank=True, max_length=2000)
+    full_name = models.CharField(blank=True, max_length=80)
+    nickname = models.CharField(blank=True, max_length=40)
+    avatar = models.TextField(blank=True)
+    google_sub = models.CharField(null=True, blank=True, unique=True, max_length=64)
+    use_memory = models.BooleanField(default=True)
+
+
+class Memory(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    content = models.CharField(max_length=500)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
 
 
 class Project(models.Model):
