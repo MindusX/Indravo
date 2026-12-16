@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h1>Indravo</h1>
+  <p>{% for code, label in languages %}<button type="button" data-lang="{{ code }}">{{ label }}</button> {% endfor %}</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button>{{ t.signup }}</button></form>
+  <p>{{ t.accept }} <a href="{% url 'privacy' %}">{{ t.privacy }}</a></p>
+  <p><a href="{% url 'login' %}">{{ t.have_account }}</a></p>
+</div>
+{% endblock %}

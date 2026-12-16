@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}<div class="page">
+<h2>{{ t.settings }}</h2>
+<form method="post">{% csrf_token %}
+  <label>{{ t.language }}<select name="lang">{% for code, label in languages %}<option value="{{ code }}"{% if code == lang %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>{{ t.theme }}<select name="theme"><option value="dark">{{ t.dark }}</option><option value="light"{% if theme == "light" %} selected{% endif %}>{{ t.light }}</option></select></label>
+  <label>{{ t.instructions }}<textarea name="instructions" rows="4" maxlength="2000">{{ profile.instructions }}</textarea></label>
+  <button name="action" value="preferences">{{ t.save }}</button>
+</form>
+<h3>{{ t.password }}</h3>
+<form method="post">{% csrf_token %}{{ password_form.as_p }}<button name="action" value="password">{{ t.save }}</button></form>
+<h3><a href="{% url 'export' %}">{{ t.export }}</a></h3>
+<h3>{{ t.delete_account }}</h3>
+<form method="post" data-confirm="{{ t.confirm }}">{% csrf_token %}<input type="password" name="password" placeholder="{{ t.your_password }}" required><button name="action" value="delete">{{ t.delete }}</button></form>
+</div>{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}<div class="page">
+<h2>{{ t.projects }}</h2>
+<form class="row" method="post">{% csrf_token %}<input name="name" placeholder="{{ t.name }}" maxlength="80" required><button>{{ t.create }}</button></form>
+{% for p in items %}<div class="item"><a href="{% url 'project' p.pk %}">{{ p.name }}</a></div>{% empty %}<p>{{ t.nothing }}</p>{% endfor %}
+</div>{% endblock %}

@@ -1,0 +1,275 @@
+const form = document.getElementById("form");
+const box = document.getElementById("messages");
+const input = form.elements.message;
+const $ = (id) => document.getElementById(id);
+const label = form.dataset;
+let controller = null;
+let files = [];
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
+// Markdown simplifié. Tout passe par textContent : aucun HTML du modèle n'est exécuté ici.
+function inline(node, text) {
+  for (const part of text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)) {
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) node.append(el("code", part.slice(1, -1)));
+    else if (part.startsWith("**") && part.endsWith("**") && part.length > 4) node.append(el("strong", part.slice(2, -2)));
+    else node.append(part);
+  }
+}
+
+const KEYWORDS = "const|let|var|function|return|if|else|for|while|class|import|from|export|def|async|await|try|catch|except|new|select|where|True|False|None|true|false|null";
+const TOKENS = new RegExp(`(\\/\\/[^\\n]*|#\\s[^\\n]*)|("(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*')|\\b(${KEYWORDS})\\b|\\b(\\d+(?:\\.\\d+)?)\\b`, "g");
+
+function highlight(code) {
+  const pre = el("pre");
+  let last = 0;
+  for (const match of code.matchAll(TOKENS)) {
+    const cls = match[1] ? "c" : match[2] ? "s" : match[3] ? "k" : "n";
+    pre.append(code.slice(last, match.index), el("span", match[0], cls));
+    last = match.index + match[0].length;
+  }
+  pre.append(code.slice(last));
+  return pre;
+}
+
+function button(text, action) {
+  const node = el("button", text, "ghost small");
+  node.type = "button";
+  node.onclick = action;
+  return node;
+}
+
+function copyButton(getText) {
+  const node = button(label.copyLabel, async () => {
+    await navigator.clipboard.writeText(getText());
+    node.textContent = label.copied;
+    setTimeout(() => (node.textContent = label.copyLabel), 1500);
+  });
+  return node;
+}
+
+function codeBlock(lang, code) {
+  const wrap = el("div", "", "code");
+  const bar = el("div", "", "row");
+  bar.append(el("span", lang || "code"), el("span", "", "grow"), copyButton(() => code));
+  if (lang === "html" || lang === "svg") {
+    bar.append(button(label.preview, () => {
+      $("panel").querySelector("iframe").srcdoc = code; // iframe isolé (sandbox)
+      $("panel").hidden = false;
+    }));
+  }
+  wrap.append(bar, highlight(code));
+  return wrap;
+}
+
+function table(lines) {
+  const node = el("table");
+  lines.filter((line) => !/^[\s|:-]+$/.test(line)).forEach((line, index) => {
+    const row = node.insertRow();
+    for (const cell of line.trim().replace(/^\||\|$/g, "").split("|")) {
+      const item = el(index ? "td" : "th");
+      inline(item, cell.trim());
+      row.append(item);
+    }
+  });
+  const scroll = el("div", "", "scroll");
+  scroll.append(node);
+  return scroll;
+}
+
+function render(node, text) {
+  node.replaceChildren();
+  node.dataset.raw = text;
+  const body = el("div");
+  const parts = text.split(/```([\w+-]*)[^\n]*\n([\s\S]*?)(?:```|$)/);
+  for (let i = 0; i < parts.length; i += 3) {
+    const lines = parts[i].split("\n");
+    for (let j = 0; j < lines.length; j++) {
+      if (lines[j].startsWith("|")) {
+        const rows = [];
+        while (lines[j]?.startsWith("|")) rows.push(lines[j++]);
+        j--;
+        body.append(table(rows));
+        continue;
+      }
+      const heading = lines[j].match(/^#{1,4} (.*)/);
+      const bullet = lines[j].match(/^\s*[-*] (.*)/);
+      const row = el("div", "", heading ? "h" : bullet ? "li" : "line");
+      inline(row, heading ? heading[1] : bullet ? bullet[1] : lines[j]);
+      body.append(row);
+    }
+    if (i + 2 < parts.length) body.append(codeBlock(parts[i + 1].toLowerCase(), parts[i + 2]));
+  }
+  const actions = el("div", "", "actions");
+  actions.append(copyButton(() => text));
+  node.append(body, actions);
+}
+
+function userMessage(node, text) {
+  node.replaceChildren(el("div", text, "bubble"));
+  const actions = el("div", "", "actions");
+  actions.append(copyButton(() => text), button(label.reuse, () => { input.value = text.slice(0, 8000); grow(); input.focus(); }));
+  node.append(actions);
+}
+
+const nearBottom = () => box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+const down = () => (box.scrollTop = box.scrollHeight);
+
+function add(role, text) {
+  $("empty")?.remove();
+  const node = el("div", "", "msg " + role);
+  if (role === "assistant") render(node, text);
+  else userMessage(node, text);
+  box.append(node);
+  down();
+  return node;
+}
+
+function busy(state) {
+  $("send").hidden = state;
+  $("stop").hidden = !state;
+  $("regen").hidden = state || !form.elements.conversation.value;
+}
+
+function grow() {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 200) + "px";
+  $("send").disabled = !input.value.trim() && !files.length;
+}
+
+async function ask(data, reply) {
+  controller = new AbortController();
+  busy(true);
+  let text = "";
+  reply.replaceChildren(el("div", "", "typing"));
+  try {
+    const response = await fetch(form.action, { method: "POST", body: data, signal: controller.signal });
+    const id = response.headers.get("X-Conversation-Id");
+    if (!id) {
+      const error = await response.json().catch(() => ({}));
+      reply.textContent = error.error || label.error;
+      return;
+    }
+    if (!form.elements.conversation.value) {
+      const link = el("a", box.querySelector(".msg.user .bubble").textContent.slice(0, 80), "active");
+      link.href = "/c/" + id + "/";
+      const recent = $("recent");
+      let title = recent.querySelector("h4");
+      if (title?.textContent !== recent.dataset.today) {
+        title = el("h4", recent.dataset.today);
+        recent.prepend(title);
+      }
+      title.after(link);
+    }
+    form.elements.conversation.value = id;
+    history.replaceState(null, "", "/c/" + id + "/");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      const stick = nearBottom();
+      render(reply, text);
+      if (stick) down();
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") reply.textContent = label.error;
+    else if (!text) reply.textContent = "";
+  } finally {
+    controller = null;
+    busy(false);
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (controller || (!input.value.trim() && !files.length)) return;
+  const data = new FormData(form);
+  const message = input.value + files.map((f) => `\n\n${f.name}\n\`\`\`\n${f.text}\n\`\`\``).join("");
+  if (message.length > 30000) return alert(label.toolarge);
+  data.set("message", message);
+  add("user", message);
+  input.value = "";
+  files = [];
+  showChips();
+  grow();
+  ask(data, add("assistant", ""));
+});
+
+$("stop").onclick = () => controller?.abort();
+
+$("regen").onclick = () => {
+  if (controller) return;
+  const data = new FormData(form);
+  data.set("regenerate", "1");
+  const last = box.lastElementChild;
+  const reply = last?.classList.contains("assistant") ? last : add("assistant", "");
+  ask(data, reply);
+};
+
+function showChips() {
+  $("chips").replaceChildren(...files.map((file, index) => {
+    const chip = button(file.name + " ×", () => { files.splice(index, 1); showChips(); });
+    return chip;
+  }));
+  grow();
+}
+
+async function addFiles(list) {
+  for (const file of list) {
+    const text = file.size <= 80000 ? await file.text() : null;
+    const total = files.reduce((n, f) => n + f.text.length, 0);
+    if (text === null || text.includes("\u0000") || total + text.length > 20000) { alert(label.toolarge); continue; }
+    files.push({ name: file.name, text });
+  }
+  showChips();
+}
+
+$("files").onchange = async (event) => {
+  await addFiles(event.target.files);
+  event.target.value = "";
+};
+for (const type of ["dragover", "dragleave", "drop"]) {
+  document.addEventListener(type, (event) => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    form.classList.toggle("dragging", type === "dragover");
+    if (type === "drop") addFiles(event.dataTransfer.files);
+  });
+}
+
+// Dictée : fonction du navigateur, absente de certains.
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Speech) {
+  $("voice").hidden = false;
+  $("voice").onclick = () => {
+    const speech = new Speech();
+    speech.lang = { fr: "fr-FR", en: "en-US", es: "es-DO" }[label.langCode];
+    speech.onresult = (event) => { input.value = (input.value + " " + event.results[0][0].transcript).trim(); grow(); };
+    speech.start();
+  };
+}
+
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    form.requestSubmit();
+  }
+});
+
+input.addEventListener("input", grow);
+box.addEventListener("scroll", () => ($("bottom").hidden = nearBottom()));
+$("bottom").onclick = down;
+$("close").onclick = () => ($("panel").hidden = true);
+for (const idea of box.querySelectorAll("[data-idea]")) {
+  idea.onclick = () => { input.value = idea.textContent; grow(); input.focus(); };
+}
+for (const node of box.querySelectorAll(".msg.assistant")) render(node, node.textContent);
+for (const node of box.querySelectorAll(".msg.user")) userMessage(node, node.textContent);
+down();

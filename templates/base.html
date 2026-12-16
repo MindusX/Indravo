@@ -1,0 +1,41 @@
+{% load static %}<!doctype html>
+<html lang="{{ lang }}" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Indravo</title>
+  <link rel="stylesheet" href="{% static 'style.css' %}">
+</head>
+<body>{% block body %}
+<div class="layout">
+  <aside class="side" id="side">
+    <div class="brand"><span class="logo">I</span>Indravo</div>
+    {% if user.is_authenticated %}
+    <a class="new" href="{% url 'home' %}">+ {{ t.new_chat }}</a>
+    <input type="search" id="filter" placeholder="{{ t.search }}" aria-label="{{ t.search }}">
+    <nav>
+      <a href="{% url 'chats' %}">{{ t.chats }}</a>
+      <a href="{% url 'projects' %}">{{ t.projects }}</a>
+      <a href="{% url 'creations' %}">{{ t.creations }}</a>
+      <a href="{% url 'usage' %}">{{ t.usage }}</a>
+      {% if user.is_superuser %}<a href="{% url 'status' %}">{{ t.status }}</a>{% endif %}
+    </nav>
+    <div class="recent" id="recent" data-today="{{ t.d_today }}" data-week="{{ t.d_week }}" data-older="{{ t.d_older }}">{% block recent %}{% endblock %}</div>
+    <div class="account">
+      <a href="{% url 'settings' %}"><span class="avatar">{{ user.username|slice:":1"|upper }}</span>{{ user.username }}</a>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="ghost">{{ t.logout }}</button></form>
+    </div>
+    {% else %}<a href="{% url 'login' %}">{{ t.login }}</a>{% endif %}
+    <div class="foot"><a href="{% url 'help' %}">{{ t.help }}</a><a href="{% url 'privacy' %}">{{ t.privacy }}</a></div>
+  </aside>
+  <div class="shade" data-menu></div>
+  <main>
+    <header><button type="button" class="ghost burger" data-menu aria-label="{{ t.menu }}">☰</button><span></span><button type="button" class="ghost" data-theme-toggle title="{{ t.toggle }}" aria-label="{{ t.toggle }}">◐</button></header>
+    {% for m in messages %}<p class="flash">{{ m }}</p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+<script src="{% static 'app.js' %}"></script>
+</body>
+</html>

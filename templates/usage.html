@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% block content %}<div class="page">
+<h2>{{ t.usage }}</h2><p>{{ t.today }} : {{ count }} / {{ limit }}</p><progress value="{{ count }}" max="{{ limit }}"></progress>
+</div>{% endblock %}
