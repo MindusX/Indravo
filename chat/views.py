@@ -9,6 +9,7 @@ from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.forms import PasswordChangeForm
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
@@ -20,7 +21,8 @@ from .i18n import LANGUAGES, TEXTS, lang_of
 from . import mailer, quota
 from .files import make_pdf, make_zip, safe_name
 from .auth import EmailSignupForm
-from .llm import make_title, stream_reply
+from .llm import build_history, make_title, stream_reply, transcribe
+from .reader import read_file
 from .verify import allowed, send_code
 from .models import Conversation, Memory, Message, Profile, Project, Usage
 
@@ -104,20 +106,43 @@ def build_extra(user, profile, style, project_instructions):
     return "\n".join(filter(None, parts))
 
 
+def clean_images(value):
+    """N'accepte que de petites images JPEG préparées par la page."""
+    if not isinstance(value, list):
+        return []
+    return [u for u in value if isinstance(u, str) and u.startswith("data:image/jpeg;base64,")
+            and len(u) <= 1_500_000][:settings.MAX_IMAGES]
+
+
+def posted_images(request):
+    try:
+        return clean_images(json.loads(request.POST.get("images") or "[]"))
+    except ValueError:
+        return []
+
+
+def max_message():
+    return settings.MAX_FILE_CHARS + 12000
+
+
 def send_incognito(request, text, style, t):
     """Rien n'est écrit en base, hormis le compteur d'utilisation."""
     try:
         history = [
-            {"role": m["role"], "content": str(m["content"])[:30000]}
+            {"role": m["role"], "content": str(m["content"])[:max_message()],
+             "images": clean_images(m.get("images"))}
             for m in json.loads(request.POST.get("history", "[]"))
             if m["role"] in ("user", "assistant")
         ][-20:]
     except (ValueError, KeyError, TypeError):
         return JsonResponse({"error": t["error"]}, status=400)
     if request.POST.get("regenerate") != "1":
-        if not text or len(text) > 30000:
+        images = posted_images(request)
+        if images and not settings.LLM_VISION_MODEL:
+            return JsonResponse({"error": t["no_vision"]}, status=400)
+        if not text or len(text) > max_message():
             return JsonResponse({"error": t["invalid"]}, status=400)
-        history.append({"role": "user", "content": text})
+        history.append({"role": "user", "content": text, "images": images})
     if not history:
         return JsonResponse({"error": t["invalid"]}, status=400)
     refusal = quota.take(request.user, t)
@@ -126,7 +151,7 @@ def send_incognito(request, text, style, t):
 
     def generate():
         try:
-            yield from stream_reply(history, style)
+            yield from stream_reply(build_history(history), style)
         except Exception:
             logger.exception("Erreur du fournisseur de modèle")
             yield f"\n[{t['unavailable']}]"
@@ -147,8 +172,11 @@ def send(request):
     if request.POST.get("incognito") == "1":
         return send_incognito(request, text, style, t)
     regenerate = request.POST.get("regenerate") == "1"
-    if not regenerate and (not text or len(text) > 30000):
+    if not regenerate and (not text or len(text) > max_message()):
         return JsonResponse({"error": t["invalid"]}, status=400)
+    images = [] if regenerate else posted_images(request)
+    if images and not settings.LLM_VISION_MODEL:
+        return JsonResponse({"error": t["no_vision"]}, status=400)
     conversation = None
     cid = request.POST.get("conversation", "")
     if cid:
@@ -171,12 +199,12 @@ def send(request):
         last = conversation.messages.order_by("-id").first()
         old = last if last.role == "assistant" else None
     else:
-        Message.objects.create(conversation=conversation, role="user", content=text)
+        Message.objects.create(conversation=conversation, role="user", content=text, images=images)
     items = conversation.messages.order_by("-id")
     if old:
         items = items.exclude(pk=old.pk)
     recent = list(items[:20])[::-1]
-    history = [{"role": m.role, "content": m.content} for m in recent]
+    history = build_history([{"role": m.role, "content": m.content, "images": m.images} for m in recent])
 
     profile = Profile.objects.filter(user=request.user).first()
     extra = build_extra(request.user, profile, style,
@@ -207,6 +235,45 @@ def send(request):
     return response
 
 
+def without_files(content):
+    """Retire le contenu des fichiers joints (le nom reste)."""
+    return re.sub(r"\[\[(?:fichier|image): ([^\]\n]*)\]\](?:\n(`{5,})\n.*?\n\2)?", r"\1", content, flags=re.S).strip()
+
+
+AUDIO_VIDEO = ("flac", "mp3", "mp4", "mpeg", "mpga", "m4a", "ogg", "wav", "webm", "opus", "aac", "mov", "amr", "3gp")
+
+
+@login_required
+@require_POST
+def read_upload(request):
+    """Transforme un fichier joint ou un message vocal en texte."""
+    t = TEXTS[lang_of(request)]
+    upload = request.FILES.get("file")
+    if not upload or upload.size > 25 * 1024 * 1024:
+        return JsonResponse({"error": t["toolarge"]}, status=400)
+    key = f"read:{request.user.pk}"
+    cache.add(key, 0, 3600)
+    if cache.incr(key) > 60:
+        return JsonResponse({"error": t["too_many"]}, status=429)
+    name = upload.name[-120:]
+    kind = upload.content_type or ""
+    if name.lower().rsplit(".", 1)[-1] in AUDIO_VIDEO or kind.startswith(("audio/", "video/")):
+        language = request.POST.get("language", "")[:2]
+        try:
+            text = transcribe(name, upload.read(), language if language.isalpha() else "")
+        except Exception:
+            logger.exception("Transcription impossible")
+            return JsonResponse({"error": t["no_audio"]}, status=502)
+    else:
+        try:
+            text = read_file(name, upload.read(), settings.MAX_FILE_CHARS)
+        except ValueError:
+            return JsonResponse({"error": t["toolarge"]}, status=400)
+    if len(text) > settings.MAX_FILE_CHARS:
+        text = text[:settings.MAX_FILE_CHARS] + "\n" + t["truncated"]
+    return JsonResponse({"text": text})
+
+
 @login_required
 @require_POST
 def make_conversation_title(request, pk):
@@ -218,11 +285,11 @@ def make_conversation_title(request, pk):
             # réservé avant l'appel : un seul appel à l'IA par discussion
             if Conversation.objects.filter(pk=pk, titled=False).update(titled=True):
                 try:
-                    title = make_title(first.content)
+                    title = make_title(without_files(first.content))
                 except Exception:
                     logger.exception("Titre non généré")
                     title = ""
-                conversation.title = title or " ".join(first.content.split()[:5])[:60]
+                conversation.title = title or " ".join(without_files(first.content).split()[:5])[:60]
                 conversation.save(update_fields=["title"])
     return JsonResponse({"title": conversation.title})
 

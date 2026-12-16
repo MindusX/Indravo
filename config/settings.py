@@ -104,6 +104,16 @@ PLANS = {
 # plafond quotidien de tous les comptes gratuits réunis
 GLOBAL_DAILY_LIMIT = int(os.getenv("GLOBAL_DAILY_LIMIT", "500"))
 
+# Fichiers, images et voix
+LLM_VISION_MODEL = os.getenv("LLM_VISION_MODEL", "").strip()
+LLM_TRANSCRIBE_MODEL = os.getenv("LLM_TRANSCRIBE_MODEL", "whisper-large-v3-turbo").strip()
+LLM_TRANSCRIBE_URL = os.getenv("LLM_TRANSCRIBE_URL", "").strip()
+# à augmenter avec une API payante (le gratuit limite les tokens par minute)
+MAX_FILE_CHARS = int(os.getenv("MAX_FILE_CHARS", "20000"))
+HISTORY_CHARS = int(os.getenv("HISTORY_CHARS", "24000"))
+MAX_IMAGES = int(os.getenv("MAX_IMAGES", "2"))
+DATA_UPLOAD_MAX_MEMORY_SIZE = 8_000_000
+
 # Connexion Google (facultative)
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")

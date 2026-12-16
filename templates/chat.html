@@ -5,26 +5,27 @@
 <div class="chat">
   <section class="column">
     {% if project %}<p class="project"><a href="{% url 'project' project.pk %}">{{ project.name }}</a></p>{% endif %}
-    <div id="messages">{% for m in history %}<div class="msg {{ m.role }}">{{ m.content }}</div>{% empty %}<div id="empty">
+    <div id="messages">{% for m in history %}<div class="msg {{ m.role }}">{% for src in m.images %}<img class="thumb" src="{{ src }}" alt="">{% endfor %}{{ m.content }}</div>{% empty %}<div id="empty">
       {% if incognito %}<span class="mark"><svg class="i"><use href="#i-ghost"/></svg></span><h2>{{ t.incognito }}</h2><p>{{ t.incognito_help }}</p>
       {% else %}<img class="mark" src="{% static 'logo.svg' %}" alt="">
       <h2 id="greeting" data-morning="{{ t.morning }}" data-afternoon="{{ t.afternoon }}" data-evening="{{ t.evening }}" data-name="{{ display_name }}">{{ t.how_help }}</h2>
       <a class="pill" href="{% url 'plans' %}">{% if plan %}{{ plan|title }}{% else %}{{ t.plan_free }} · <strong>{{ t.upgrade }}</strong>{% endif %}</a>{% endif %}
     </div>{% endfor %}</div>
     <button type="button" id="bottom" class="circle" hidden title="{{ t.bottom }}">↓</button>
-    <form id="form" method="post" action="{% url 'send' %}" data-error="{{ t.error }}" data-copy-label="{{ t.copy }}" data-copied="{{ t.copied }}" data-preview="{{ t.preview }}" data-reuse="{{ t.reuse }}" data-listen="{{ t.listen }}" data-toolarge="{{ t.toolarge }}" data-lang-code="{{ lang }}" data-new-chat="{{ t.new_chat }}" data-pdf="{{ t.dl_pdf }}" data-zip="{{ t.dl_zip }}" data-file="{{ t.dl_file }}">
+    <form id="form" method="post" action="{% url 'send' %}" data-error="{{ t.error }}" data-copy-label="{{ t.copy }}" data-copied="{{ t.copied }}" data-preview="{{ t.preview }}" data-reuse="{{ t.reuse }}" data-listen="{{ t.listen }}" data-toolarge="{{ t.toolarge }}" data-lang-code="{{ lang }}" data-max="{{ max_chars }}" data-long="{{ t.msg_long }}" data-reading="{{ t.reading }}" data-mic-denied="{{ t.mic_denied }}" data-truncated="{{ t.truncated }}" data-new-chat="{{ t.new_chat }}" data-pdf="{{ t.dl_pdf }}" data-zip="{{ t.dl_zip }}" data-file="{{ t.dl_file }}">
       {% csrf_token %}
       <input type="hidden" name="conversation" value="{{ current.pk|default:'' }}">
       <input type="hidden" name="project" value="{{ project.pk|default:'' }}">
       <input type="hidden" name="incognito" value="{% if incognito %}1{% endif %}">
       <div id="chips"></div>
+      <div id="recorder" class="row" hidden><span class="dot"></span><span>{{ t.recording }} <b id="rec-time">0:00</b></span><span class="grow"></span><button type="button" class="ghost small" id="rec-cancel">{{ t.rec_cancel }}</button></div>
       <textarea name="message" rows="1" maxlength="8000" placeholder="{{ t.placeholder }}" aria-label="{{ t.placeholder }}"></textarea>
       <div class="tools">
-        <label class="circle small" title="{{ t.attach }}"><svg class="i"><use href="#i-plus"/></svg><input type="file" id="files" multiple hidden accept=".txt,.md,.csv,.json,.py,.js,.ts,.html,.css,.sql,.yml,.yaml,.log,.java,.php,text/*"></label>
+        <label class="circle small" title="{{ t.attach }}"><svg class="i"><use href="#i-plus"/></svg><input type="file" id="files" multiple hidden></label>
         <select name="style" aria-label="{{ t.style }}" data-pref="style"><option value="">{{ t.normal }}</option><option value="concise">{{ t.concise }}</option><option value="detailed">{{ t.detailed }}</option></select>
         <button type="button" class="circle small" id="regen"{% if not current %} hidden{% endif %} title="{{ t.regen }}">↻</button>
         <span class="grow"></span>
-        <button type="button" class="circle small" id="voice" hidden title="{{ t.voice }}"><svg class="i"><use href="#i-mic"/></svg></button>
+        <button type="button" class="circle small" id="voice" title="{{ t.voice }}"><svg class="i"><use href="#i-mic"/></svg></button>
         <button id="send" class="circle small solid" title="{{ t.send }}" aria-label="{{ t.send }}" disabled><svg class="i"><use href="#i-up"/></svg></button>
         <button type="button" id="stop" class="circle small solid" title="{{ t.stop }}" aria-label="{{ t.stop }}" hidden><svg class="i"><use href="#i-stop"/></svg></button>
       </div>

@@ -60,3 +60,9 @@ ne sont plus utilisées.
 ## Fichiers PDF et ZIP
 Créés à la demande par `chat/files.py` (reportlab) ; rien n'est stocké. Les PDF ne gèrent que
 l'alphabet latin (pas d'emojis ni d'arabe ou de chinois).
+
+## Fichiers, images, vidéos et voix (version 8)
+- Lus : texte et code, PDF avec texte, Word, Excel, PowerPoint, OpenDocument, ZIP.
+- Images : modèle `LLM_VISION_MODEL`. Vidéos : 2 images extraites par le navigateur + transcription.
+- Audio et messages vocaux : transcription (25 Mo maximum).
+- Non lus : RAR, 7z, anciens .doc/.xls/.ppt, PDF scannés, programmes binaires.

@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 const label = form.dataset;
 let controller = null;
 let files = [];
+let pending = 0; // fichiers en cours de lecture
+let recorder = null;
 const privateChat = form.elements.incognito.value === "1";
 const memory = []; // discussion privée : conservée seulement dans cette page
 
@@ -164,21 +166,41 @@ function render(node, text) {
   node.append(body, downloads, actions);
 }
 
-function userMessage(node, text) {
-  node.replaceChildren(el("div", text, "bubble"));
+const BLOCK = /\n*\[\[(fichier|image): ([^\]\n]*)\]\](?:\n(`{5,})\n[\s\S]*?\n\3)?/g;
+
+// Les fichiers joints sont montrés par leur nom, pas par leur contenu.
+function userMessage(node, text, images = [], audio = "") {
+  const names = [...text.matchAll(BLOCK)].map((m) => [m[1], m[2]]);
+  const shown = text.replace(BLOCK, "").trim();
+  node.replaceChildren();
+  for (const src of images) {
+    const picture = el("img", "", "thumb");
+    picture.src = src;
+    node.append(picture);
+  }
+  for (const [kind, name] of names) {
+    if (kind === "fichier" || !images.length) node.append(el("span", "📎 " + name, "attachment"));
+  }
+  if (audio) {
+    const player = el("audio");
+    player.controls = true;
+    player.src = audio;
+    node.append(player);
+  }
+  if (shown) node.append(el("div", shown, "bubble"));
   const actions = el("div", "", "actions");
-  actions.append(copyButton(() => text), button(label.reuse, () => { input.value = text.slice(0, 8000); grow(); input.focus(); }));
+  actions.append(copyButton(() => text), button(label.reuse, () => { input.value = shown.slice(0, 8000); grow(); input.focus(); }));
   node.append(actions);
 }
 
 const nearBottom = () => box.scrollHeight - box.scrollTop - box.clientHeight < 120;
 const down = () => (box.scrollTop = box.scrollHeight);
 
-function add(role, text) {
+function add(role, text, images, audio) {
   $("empty")?.remove();
   const node = el("div", "", "msg " + role);
   if (role === "assistant") render(node, text);
-  else userMessage(node, text);
+  else userMessage(node, text, images, audio);
   box.append(node);
   down();
   return node;
@@ -193,7 +215,7 @@ function busy(state) {
 function grow() {
   input.style.height = "auto";
   input.style.height = Math.min(input.scrollHeight, 200) + "px";
-  $("send").disabled = !input.value.trim() && !files.length;
+  $("send").disabled = !recorder && (pending > 0 || (!input.value.trim() && !files.length));
 }
 
 async function nameChat({ id, link }) {
@@ -245,7 +267,7 @@ async function ask(data, reply) {
     else if (!text) reply.textContent = "";
   } finally {
     if (privateChat && text) {
-      if (!data.get("regenerate")) memory.push({ role: "user", content: data.get("message") });
+      if (!data.get("regenerate")) memory.push({ role: "user", content: data.get("message"), images: JSON.parse(data.get("images") || "[]") });
       memory.push({ role: "assistant", content: text });
     }
     if (document.hidden && text && prefs.get("notify") === "1") {
@@ -257,20 +279,31 @@ async function ask(data, reply) {
   }
 }
 
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (controller || (!input.value.trim() && !files.length)) return;
+function send(extra = "", audio = "") {
+  const typed = [input.value.trim(), extra].filter(Boolean).join("\n");
+  const images = files.flatMap((f) => f.images || []).slice(0, 4);
+  const blocks = files.map((f) => f.text
+    ? `[[${f.images ? "image" : "fichier"}: ${f.name}]]\n\`\`\`\`\`\n${f.text}\n\`\`\`\`\``
+    : `[[${f.images ? "image" : "fichier"}: ${f.name}]]`);
+  const message = [typed, ...blocks].filter(Boolean).join("\n\n");
+  if (!message) return;
+  if (message.length > Number(label.max) + 12000) return alert(label.long);
   const data = new FormData(form);
-  const message = input.value + files.map((f) => `\n\n${f.name}\n\`\`\`\n${f.text}\n\`\`\``).join("");
-  if (message.length > 30000) return alert(label.toolarge);
   data.set("message", message);
+  data.set("images", JSON.stringify(images));
   if (prefs.get("haptic", "1") === "1") navigator.vibrate?.(10);
-  add("user", message);
+  add("user", message, images, audio);
   input.value = "";
   files = [];
   showChips();
   grow();
   ask(data, add("assistant", ""));
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (recorder) return recorder.stop(); // « envoyer » termine et envoie le message vocal
+  if (!controller && !pending) send();
 });
 
 $("stop").onclick = () => controller?.abort();
@@ -286,47 +319,168 @@ $("regen").onclick = () => {
 };
 
 function showChips() {
-  $("chips").replaceChildren(...files.map((file, index) => {
-    const chip = button(file.name + " ×", () => { files.splice(index, 1); showChips(); });
-    return chip;
-  }));
+  const chips = files.map((file, index) => button(file.name + " ×", () => { files.splice(index, 1); showChips(); }));
+  if (pending) chips.push(el("span", label.reading, "dim small"));
+  $("chips").replaceChildren(...chips);
   grow();
 }
 
-async function addFiles(list) {
-  for (const file of list) {
-    const text = file.size <= 80000 ? await file.text() : null;
-    const total = files.reduce((n, f) => n + f.text.length, 0);
-    if (text === null || text.includes("\u0000") || total + text.length > 20000) { alert(label.toolarge); continue; }
-    files.push({ name: file.name, text });
-  }
-  showChips();
+async function upload(file, name = file.name) {
+  const data = new FormData();
+  data.set("csrfmiddlewaretoken", form.elements.csrfmiddlewaretoken.value);
+  data.set("file", file, name);
+  data.set("language", (prefs.get("dictLang") || "").slice(0, 2));
+  const response = await fetch("/lire/", { method: "POST", body: data });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.text !== "string") throw new Error(result.error || label.error);
+  return result.text;
 }
 
-$("files").onchange = async (event) => {
-  await addFiles(event.target.files);
-  event.target.value = "";
+// Réduit une image (ou une image de vidéo) avant l'envoi.
+function toJpeg(source, width, height) {
+  const scale = Math.min(1, 1024 / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.8);
+}
+
+async function imageData(file) {
+  const bitmap = await createImageBitmap(file);
+  return toJpeg(bitmap, bitmap.width, bitmap.height);
+}
+
+const once = (target, name) => new Promise((resolve, reject) => {
+  const timer = setTimeout(reject, 8000);
+  target.addEventListener(name, () => { clearTimeout(timer); resolve(); }, { once: true });
+});
+
+async function videoFrames(file) {
+  const video = el("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = URL.createObjectURL(file);
+  const frames = [];
+  try {
+    await once(video, "loadeddata");
+    for (const part of [0.25, 0.75]) {
+      if (Number.isFinite(video.duration)) {
+        const seeked = once(video, "seeked");
+        video.currentTime = video.duration * part;
+        await seeked;
+      }
+      frames.push(toJpeg(video, video.videoWidth, video.videoHeight));
+    }
+  } finally {
+    URL.revokeObjectURL(video.src);
+  }
+  return frames;
+}
+
+async function readFile(file) {
+  if (file.type.startsWith("image/")) return { name: file.name, images: [await imageData(file)], text: "" };
+  if (file.size > 25 * 1024 * 1024) throw new Error(label.toolarge);
+  if (file.type.startsWith("video/")) {
+    const [frames, speech] = await Promise.allSettled([videoFrames(file), upload(file)]);
+    const images = frames.status === "fulfilled" ? frames.value : [];
+    const text = speech.status === "fulfilled" ? speech.value : "";
+    if (!images.length && !text) throw speech.reason;
+    return { name: file.name, images: images.length ? images : undefined, text };
+  }
+  return { name: file.name, text: await upload(file) };
+}
+
+async function addFiles(list) {
+  for (const file of [...list].slice(0, 5)) {
+    pending++;
+    showChips();
+    try {
+      const item = await readFile(file);
+      const room = Number(label.max) - files.reduce((n, f) => n + f.text.length, 0);
+      if (item.text.length > room) item.text = item.text.slice(0, Math.max(0, room)) + "\n" + label.truncated;
+      files.push(item);
+    } catch (error) {
+      alert(`${file.name} : ${error?.message || label.toolarge}`);
+    }
+    pending--;
+    showChips();
+  }
+}
+
+$("files").onchange = async (change) => {
+  const list = [...change.target.files];
+  change.target.value = "";
+  await addFiles(list);
 };
 for (const type of ["dragover", "dragleave", "drop"]) {
-  document.addEventListener(type, (event) => {
-    if (!event.dataTransfer?.types.includes("Files")) return;
-    event.preventDefault();
+  document.addEventListener(type, (drag) => {
+    if (!drag.dataTransfer?.types.includes("Files")) return;
+    drag.preventDefault();
     form.classList.toggle("dragging", type === "dragover");
-    if (type === "drop") addFiles(event.dataTransfer.files);
+    if (type === "drop") addFiles(drag.dataTransfer.files);
   });
 }
+input.addEventListener("paste", (paste) => {
+  if (paste.clipboardData?.files.length) { paste.preventDefault(); addFiles(paste.clipboardData.files); }
+});
 
-// Dictée : fonction du navigateur, absente de certains.
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (Speech) {
-  $("voice").hidden = false;
-  $("voice").onclick = () => {
-    const speech = new Speech();
-    speech.lang = prefs.get("dictLang") || { fr: "fr-FR", en: "en-US", es: "es-DO" }[label.langCode];
-    speech.onresult = (event) => { input.value = (input.value + " " + event.results[0][0].transcript).trim(); grow(); };
-    speech.start();
+// Message vocal : toucher le micro pour enregistrer, puis le micro ou « envoyer » pour l'envoyer.
+async function record() {
+  if (recorder) return recorder.stop();
+  if (controller || pending) return;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recorder = new MediaRecorder(stream);
+  } catch {
+    stream?.getTracks().forEach((track) => track.stop());
+    return alert(label.micDenied);
+  }
+  const chunks = [];
+  const active = recorder;
+  const started = Date.now();
+  let cancelled = false;
+  const timer = setInterval(() => {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    $("rec-time").textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    if (seconds >= 300) active.stop();
+  }, 500);
+  $("rec-cancel").onclick = () => { cancelled = true; active.stop(); };
+  active.ondataavailable = (chunk) => chunks.push(chunk.data);
+  active.onstop = async () => {
+    clearInterval(timer);
+    stream.getTracks().forEach((track) => track.stop());
+    recorder = null;
+    $("recorder").hidden = true;
+    $("voice").classList.remove("solid");
+    $("rec-time").textContent = "0:00";
+    if (cancelled) return grow();
+    const type = active.mimeType || "audio/webm";
+    const blob = new Blob(chunks, { type });
+    pending++;
+    showChips();
+    let spoken = "";
+    try {
+      spoken = await upload(blob, type.includes("mp4") ? "vocal.m4a" : type.includes("ogg") ? "vocal.ogg" : "vocal.webm");
+    } catch (error) {
+      alert(error.message);
+    }
+    pending--;
+    showChips();
+    if (spoken) send("🎤 " + spoken, URL.createObjectURL(blob));
   };
+  active.start();
+  $("recorder").hidden = false;
+  $("voice").classList.add("solid");
+  grow();
 }
+$("voice").onclick = record;
+if (!navigator.mediaDevices || !window.MediaRecorder) $("voice").hidden = true;
 
 input.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -340,5 +494,5 @@ box.addEventListener("scroll", () => ($("bottom").hidden = nearBottom()));
 $("bottom").onclick = down;
 $("close").onclick = () => ($("panel").hidden = true);
 for (const node of box.querySelectorAll(".msg.assistant")) render(node, node.textContent);
-for (const node of box.querySelectorAll(".msg.user")) userMessage(node, node.textContent);
+for (const node of box.querySelectorAll(".msg.user")) userMessage(node, node.textContent, [...node.querySelectorAll("img")].map((i) => i.src));
 down();

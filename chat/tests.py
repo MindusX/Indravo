@@ -7,7 +7,8 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
 from .files import make_pdf, make_zip
-from .llm import parse_stream
+from .llm import hide_thinking, parse_stream
+from .reader import read_file
 from .models import Conversation, Payment, Profile
 from .tranzak import fulfill
 
@@ -134,3 +135,14 @@ class ChatTests(TestCase):
         with patch("chat.views.make_title", return_value="Calculatrice Python"):
             response = self.client.post(f"/c/{conversation.pk}/titre/", secure=True)
         self.assertEqual(response.json()["title"], "Calculatrice Python")
+
+    def test_reads_zip_and_refuses_binary(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("app/main.py", "print('salut')")
+        self.assertIn("print('salut')", read_file("p.zip", buffer.getvalue(), 5000))
+        with self.assertRaises(ValueError):
+            read_file("x.bin", b"\x00\x01", 100)
+
+    def test_thinking_is_hidden(self):
+        self.assertEqual("".join(hide_thinking(["<thi", "nk>secret</th", "ink>Bonjour <b"])), "Bonjour <b")

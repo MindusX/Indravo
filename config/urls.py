@@ -30,6 +30,7 @@ urlpatterns = [
     path("c/<int:pk>/supprimer/", views.delete, name="delete"),
     path("c/<int:pk>/renommer/", views.rename, name="rename"),
     path("envoyer/", views.send, name="send"),
+    path("lire/", views.read_upload, name="read_upload"),
     path("fichiers/", views.download_file, name="download_file"),
     path("c/<int:pk>/titre/", views.make_conversation_title, name="make_title"),
     path("discussions/", views.chats, name="chats"),

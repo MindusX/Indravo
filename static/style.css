@@ -170,3 +170,8 @@ header,#form,.column>small{flex-shrink:0}
 /* connexion et inscription sans carte */
 .card{background:none;border:0;border-radius:0;padding:0}
 .downloads{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.thumb{max-width:min(240px,70%);max-height:240px;border-radius:14px;margin-bottom:6px}
+.attachment{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:6px 12px;margin-bottom:6px;font-size:.85rem}
+.msg.user audio{max-width:85%;margin-bottom:6px}
+#recorder{padding:4px 6px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--danger);animation:pulse 1s infinite alternate}
