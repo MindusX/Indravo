@@ -8,7 +8,7 @@ def shell(request):
     data = {
         "google_on": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
         "email_on": mailer.is_configured(),
-        "app_version": "6.0",
+        "app_version": "7.0",
     }
     if request.user.is_authenticated:
         profile = Profile.objects.filter(user=request.user).first()

@@ -1,9 +1,12 @@
+import io
+import zipfile
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
+from .files import make_pdf, make_zip
 from .llm import parse_stream
 from .models import Conversation, Payment, Profile
 from .tranzak import fulfill
@@ -114,7 +117,20 @@ class ChatTests(TestCase):
             b"".join(response.streaming_content)
         self.assertEqual([m.content for m in conversation.messages.all()], ["Salut", "nouvelle"])
 
-    @override_settings(DAILY_LIMIT=0)
+    @override_settings(PLANS={"free": {"name": "Free", "h": 0, "w": 0}})
     def test_quota(self):
         self.client.force_login(self.user)
         self.assertEqual(self.client.post("/envoyer/", {"message": "x"}, secure=True).status_code, 429)
+
+    def test_files(self):
+        self.assertTrue(make_pdf("# Titre\n**gras** `a<b>`\n| a | b |\n|---|---|\n| 1 | 2 |").startswith(b"%PDF"))
+        with zipfile.ZipFile(io.BytesIO(make_zip([{"name": "../../x.py", "content": "1"}]))) as archive:
+            self.assertEqual(archive.namelist(), ["x.py"])
+
+    def test_title_comes_from_ai(self):
+        self.client.force_login(self.user)
+        conversation = Conversation.objects.create(user=self.user, title="Nouvelle discussion")
+        conversation.messages.create(role="user", content="comment faire une calculatrice en python")
+        with patch("chat.views.make_title", return_value="Calculatrice Python"):
+            response = self.client.post(f"/c/{conversation.pk}/titre/", secure=True)
+        self.assertEqual(response.json()["title"], "Calculatrice Python")

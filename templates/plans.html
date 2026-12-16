@@ -2,9 +2,10 @@
 {% block content %}<div class="page">
 <h1>{{ t.plans }}</h1>
 {% if test_mode %}<p class="flash">{{ t.test_mode }}</p>{% endif %}
-{% if active %}<p>{{ t.current_plan }} : <strong>{{ active|title }}</strong>. {{ t.until }} {{ active_until|date:"d/m/Y" }}</p>{% endif %}
-{% for o in offers %}<div class="group upgrade"><h3>{{ o.name }}</h3><p><strong class="price">{{ o.price }} $US</strong> {{ t.per_month }}<br>{{ o.limit }} {{ t.per_day }}</p>
-{% if pay_on %}<form method="post" action="{% url 'checkout' %}">{% csrf_token %}<input type="hidden" name="plan" value="{{ o.key }}">
+{% if active %}<p>{{ t.current_plan }} : <strong>{{ active|title }}</strong>. {{ t.until }} {{ active_until|date:"d/m/Y" }}</p><small>{{ t.replace_note }}</small>{% endif %}
+<div class="group upgrade"><h3>{{ t.free_name }}</h3><p><strong class="price">0 $US</strong><br>{{ free.h }} {{ t.msg_5h }}<br>{{ free.w }} {{ t.msg_week }}</p></div>
+{% for o in offers %}<div class="group upgrade"><h3>{% if o.key == "pro_year" %}{{ t.yearly }}{% else %}{{ o.name }}{% endif %}</h3><p><strong class="price">{{ o.price }} $US</strong> {% if o.days == 365 %}{{ t.per_year }}{% else %}{{ t.per_month }}{% endif %}<br>{% if o.h %}{{ o.h }} {{ t.msg_5h }}{% else %}{{ t.no_5h }}{% endif %}<br>{{ o.w }} {{ t.msg_week }}</p>
+{% if o.lower %}<p class="dim">{{ t.lower_plan }}</p>{% elif pay_on %}<form method="post" action="{% url 'checkout' %}">{% csrf_token %}<input type="hidden" name="plan" value="{{ o.key }}">
 <label>{{ t.method }}<select name="method">{% for m in methods %}<option value="{{ m }}">{% if m == "card" %}{{ t.card_method }}{% elif m == "moncash" %}MonCash{% else %}NatCash{% endif %}</option>{% endfor %}</select></label>
 <button>{{ t.pay }}</button></form>{% else %}<p class="dim">{{ t.pay_off }}</p>{% endif %}</div>{% endfor %}
 <small>{{ t.no_renew }}</small>

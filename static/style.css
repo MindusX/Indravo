@@ -158,3 +158,15 @@ details.info summary{display:grid;justify-content:center}
 .price{font-size:1.6rem}
 .otp{text-align:center;font-size:1.8rem;letter-spacing:10px}
 #tranzak-card{background:#fff;color:#111;border-radius:14px;padding:12px;min-height:120px}
+
+/* page de discussion fixe : seule la conversation défile */
+html:has(.layout){height:100%;overflow:hidden;overscroll-behavior:none}
+html:has(.layout) body{height:100%;overflow:hidden;overscroll-behavior:none}
+.layout{position:fixed;inset:0;height:auto;overflow:hidden}
+main{overflow:hidden}
+header,#form,.column>small{flex-shrink:0}
+#messages{min-height:0;overscroll-behavior:contain}
+.page,.side .scroll{overscroll-behavior:contain}
+/* connexion et inscription sans carte */
+.card{background:none;border:0;border-radius:0;padding:0}
+.downloads{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}

@@ -12,7 +12,7 @@
       <a class="pill" href="{% url 'plans' %}">{% if plan %}{{ plan|title }}{% else %}{{ t.plan_free }} · <strong>{{ t.upgrade }}</strong>{% endif %}</a>{% endif %}
     </div>{% endfor %}</div>
     <button type="button" id="bottom" class="circle" hidden title="{{ t.bottom }}">↓</button>
-    <form id="form" method="post" action="{% url 'send' %}" data-error="{{ t.error }}" data-copy-label="{{ t.copy }}" data-copied="{{ t.copied }}" data-preview="{{ t.preview }}" data-reuse="{{ t.reuse }}" data-listen="{{ t.listen }}" data-toolarge="{{ t.toolarge }}" data-lang-code="{{ lang }}">
+    <form id="form" method="post" action="{% url 'send' %}" data-error="{{ t.error }}" data-copy-label="{{ t.copy }}" data-copied="{{ t.copied }}" data-preview="{{ t.preview }}" data-reuse="{{ t.reuse }}" data-listen="{{ t.listen }}" data-toolarge="{{ t.toolarge }}" data-lang-code="{{ lang }}" data-new-chat="{{ t.new_chat }}" data-pdf="{{ t.dl_pdf }}" data-zip="{{ t.dl_zip }}" data-file="{{ t.dl_file }}">
       {% csrf_token %}
       <input type="hidden" name="conversation" value="{{ current.pk|default:'' }}">
       <input type="hidden" name="project" value="{{ project.pk|default:'' }}">
@@ -21,7 +21,7 @@
       <textarea name="message" rows="1" maxlength="8000" placeholder="{{ t.placeholder }}" aria-label="{{ t.placeholder }}"></textarea>
       <div class="tools">
         <label class="circle small" title="{{ t.attach }}"><svg class="i"><use href="#i-plus"/></svg><input type="file" id="files" multiple hidden accept=".txt,.md,.csv,.json,.py,.js,.ts,.html,.css,.sql,.yml,.yaml,.log,.java,.php,text/*"></label>
-        <select name="style" aria-label="{{ t.style }}" data-pref="style"><option value="">Indravo · {{ t.normal }}</option><option value="concise">Indravo · {{ t.concise }}</option><option value="detailed">Indravo · {{ t.detailed }}</option></select>
+        <select name="style" aria-label="{{ t.style }}" data-pref="style"><option value="">{{ t.normal }}</option><option value="concise">{{ t.concise }}</option><option value="detailed">{{ t.detailed }}</option></select>
         <button type="button" class="circle small" id="regen"{% if not current %} hidden{% endif %} title="{{ t.regen }}">↻</button>
         <span class="grow"></span>
         <button type="button" class="circle small" id="voice" hidden title="{{ t.voice }}"><svg class="i"><use href="#i-mic"/></svg></button>

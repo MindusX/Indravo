@@ -17,9 +17,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .i18n import LANGUAGES, TEXTS, lang_of
-from . import mailer
+from . import mailer, quota
+from .files import make_pdf, make_zip, safe_name
 from .auth import EmailSignupForm
-from .llm import stream_reply
+from .llm import make_title, stream_reply
 from .verify import allowed, send_code
 from .models import Conversation, Memory, Message, Profile, Project, Usage
 
@@ -84,25 +85,6 @@ def delete(request, pk):
     return redirect("home")
 
 
-def daily_limit(user):
-    profile = Profile.objects.filter(user=user).first()
-    plan = profile.active_plan() if profile else None
-    return settings.PLANS[plan]["limit"] if plan in settings.PLANS else settings.DAILY_LIMIT
-
-
-def take_quota(user):
-    today = timezone.localdate()
-    limit = daily_limit(user)
-    # le plafond global protège les coûts du gratuit ; il ne bloque pas les abonnés
-    if limit == settings.DAILY_LIMIT:
-        total = Usage.objects.filter(day=today).aggregate(n=Sum("count"))["n"] or 0
-        if total >= settings.GLOBAL_DAILY_LIMIT:
-            return False
-    with transaction.atomic():
-        usage, _ = Usage.objects.get_or_create(user=user, day=today)
-        return Usage.objects.filter(pk=usage.pk, count__lt=limit).update(count=F("count") + 1) == 1
-
-
 STYLES = {
     "concise": "Réponds de façon brève et directe.",
     "detailed": "Réponds de façon détaillée, avec des exemples.",
@@ -138,8 +120,9 @@ def send_incognito(request, text, style, t):
         history.append({"role": "user", "content": text})
     if not history:
         return JsonResponse({"error": t["invalid"]}, status=400)
-    if not take_quota(request.user):
-        return JsonResponse({"error": t["limit"]}, status=429)
+    refusal = quota.take(request.user, t)
+    if refusal:
+        return JsonResponse({"error": refusal}, status=429)
 
     def generate():
         try:
@@ -178,10 +161,11 @@ def send(request):
         project = get_object_or_404(Project, pk=pid, user=request.user)
     if regenerate and (conversation is None or not conversation.messages.exists()):
         return JsonResponse({"error": t["error"]}, status=400)
-    if not take_quota(request.user):
-        return JsonResponse({"error": t["limit"]}, status=429)
+    refusal = quota.take(request.user, t)
+    if refusal:
+        return JsonResponse({"error": refusal}, status=429)
     if conversation is None:
-        conversation = Conversation.objects.create(user=request.user, project=project, title=text[:80])
+        conversation = Conversation.objects.create(user=request.user, project=project, title=t["new_chat"])
     old = None
     if regenerate:
         last = conversation.messages.order_by("-id").first()
@@ -224,6 +208,48 @@ def send(request):
 
 
 @login_required
+@require_POST
+def make_conversation_title(request, pk):
+    """Appelé une fois après la première réponse : l'IA nomme la discussion."""
+    conversation = get_object_or_404(Conversation, pk=pk, user=request.user)
+    if not conversation.titled:
+        first = conversation.messages.filter(role="user").order_by("id").first()
+        if first:
+            # réservé avant l'appel : un seul appel à l'IA par discussion
+            if Conversation.objects.filter(pk=pk, titled=False).update(titled=True):
+                try:
+                    title = make_title(first.content)
+                except Exception:
+                    logger.exception("Titre non généré")
+                    title = ""
+                conversation.title = title or " ".join(first.content.split()[:5])[:60]
+                conversation.save(update_fields=["title"])
+    return JsonResponse({"title": conversation.title})
+
+
+@login_required
+@require_POST
+def download_file(request):
+    """PDF ou ZIP à partir du contenu envoyé par la page."""
+    try:
+        data = json.loads(request.POST["data"])
+        if len(request.POST["data"]) > 600000:
+            raise ValueError
+        name = safe_name(data.get("name", ""), "indravo").split("/")[-1].rsplit(".", 1)[0] or "indravo"
+        if data["kind"] == "pdf":
+            content, kind, name = make_pdf(str(data["content"])[:200000], name), "application/pdf", name + ".pdf"
+        elif data["kind"] == "zip":
+            content, kind, name = make_zip(data["files"]), "application/zip", name + ".zip"
+        else:
+            raise ValueError
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return JsonResponse({"error": "invalid"}, status=400)
+    response = HttpResponse(content, content_type=kind)
+    response["Content-Disposition"] = f'attachment; filename="{name.encode("ascii", "ignore").decode() or "indravo"}"'
+    return response
+
+
+@login_required
 def chats(request):
     q = request.GET.get("q", "").strip()
     items = Conversation.objects.filter(user=request.user)
@@ -238,8 +264,8 @@ def rename(request, pk):
     conversation = get_object_or_404(Conversation, pk=pk, user=request.user)
     title = request.POST.get("title", "").strip()[:80]
     if title:
-        conversation.title = title
-        conversation.save(update_fields=["title"])
+        conversation.title, conversation.titled = title, True
+        conversation.save(update_fields=["title", "titled"])
     return redirect("chats")
 
 
@@ -270,7 +296,7 @@ def project_detail(request, pk):
 def code_blocks(user):
     replies = Message.objects.filter(conversation__user=user, role="assistant", content__contains="```")
     for message in replies.select_related("conversation").order_by("-id")[:100]:
-        for lang, code in re.findall(r"```([\w+-]*)[^\n]*\n(.*?)```", message.content, re.S):
+        for _, lang, code in re.findall(r"(`{3,4})([\w+-]*)[^\n]*\n(.*?)\1", message.content, re.S):
             yield {"lang": lang.lower(), "code": code, "conversation": message.conversation}
 
 
@@ -367,12 +393,11 @@ def settings_section(request, section):
     if action and not (action == "password" and password_form.errors):
         messages.success(request, t["saved"])
         return done
-    today = Usage.objects.filter(user=request.user, day=timezone.localdate()).first()
     return render(request, "settings_section.html", {
         "section": section, "title": t[key], "profile": profile,
         "password_form": password_form, "has_password": request.user.has_usable_password(),
         "memories": Memory.objects.filter(user=request.user),
-        "count": today.count if today else 0, "limit": daily_limit(request.user),
+        "bars": quota.bars(request.user, TEXTS[lang_of(request)]),
     })
 
 

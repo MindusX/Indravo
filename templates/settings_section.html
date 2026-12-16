@@ -19,8 +19,8 @@
   {% if has_password %}<input type="password" name="password" placeholder="{{ t.your_password }}" required>{% else %}<input name="password" placeholder="{{ t.type_delete }}" required>{% endif %}
   <button class="danger" name="action" value="delete">{{ t.delete_account }}</button></form>
 {% elif section == "facturation" %}
-<div class="group"><div class="line"><span>{% if plan %}{{ plan|title }}{% else %}{{ t.plan_free }}{% endif %}<small>{{ t.today }} : {{ count }} / {{ limit }}</small></span><em>✓</em></div></div>
-<progress value="{{ count }}" max="{{ limit }}"></progress>
+<div class="group"><div class="line"><span>{% if plan %}{{ plan|title }}{% else %}{{ t.plan_free }}{% endif %}</span><em>✓</em></div></div>
+{% for b in bars %}<div><strong>{{ b.label }}</strong> · {{ b.count }} / {{ b.limit }}<progress value="{{ b.count }}" max="{{ b.limit }}"></progress><small>{{ b.note }}</small></div>{% endfor %}
 <a class="button" href="{% url 'plans' %}">{{ t.plans }}</a>
 {% elif section == "apparence" %}
 <form method="post">{% csrf_token %}

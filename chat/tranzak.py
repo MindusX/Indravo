@@ -28,6 +28,7 @@ from .i18n import TEXTS, lang_of
 from .models import Payment, Profile
 
 logger = logging.getLogger(__name__)
+RANK = {"pro": 1, "max": 2, "ultra": 3}
 OPEN = ["creating", "processing", "pending", "requires_payment_method"]
 
 
@@ -71,14 +72,15 @@ def fulfill(payment, remote):
         profile = Profile.objects.select_for_update().get(user_id=locked.user_id)
         now = timezone.now()
         # payer à nouveau le même forfait prolonge l'échéance
-        start = profile.plan_until if profile.active_plan() == locked.plan else now
-        profile.plan, profile.plan_until = locked.plan, start + timedelta(days=30)
+        offer = settings.OFFERS[locked.plan]
+        start = profile.plan_until if profile.active_plan() == offer["tier"] else now
+        profile.plan, profile.plan_until = offer["tier"], start + timedelta(days=offer["days"])
         profile.save(update_fields=["plan", "plan_until"])
         locked.status, locked.paid_at = "paid", now
         locked.save(update_fields=["status", "paid_at"])
     if locked.user and locked.user.email:
         mailer.send_mail(locked.user.email, "Paiement confirmé : Indravo",
-                         f"Forfait {settings.PLANS[locked.plan]['name']} activé jusqu'au {profile.plan_until:%d/%m/%Y}.\n"
+                         f"Forfait {offer['name']} activé jusqu'au {profile.plan_until:%d/%m/%Y}.\n"
                          f"Montant : {locked.amount} {locked.currency}\nRéférence : {locked.reference}")
     return True
 
@@ -105,9 +107,11 @@ def plans(request):
                                           created__gte=timezone.now() - timedelta(days=1))[:3]:
         refresh(payment)
     profile = Profile.objects.filter(user=request.user).first()
+    active = profile.active_plan() if profile else None
     return render(request, "plans.html", {
-        "offers": [{"key": k, **v} for k, v in settings.PLANS.items()],
-        "active": profile.active_plan() if profile else None,
+        "offers": [{"key": k, **v, **settings.PLANS[v["tier"]], "name": v["name"],
+                    "lower": RANK.get(v["tier"], 0) < RANK.get(active, 0)} for k, v in settings.OFFERS.items()],
+        "free": settings.PLANS["free"], "active": active,
         "active_until": profile.plan_until if profile else None,
         "methods": settings.TRANZAK_METHODS, "pay_on": ready(),
         "test_mode": settings.TRANZAK_API_KEY.startswith("tk_test"),
@@ -119,19 +123,23 @@ def plans(request):
 def checkout(request):
     t = TEXTS[lang_of(request)]
     plan, method = request.POST.get("plan"), request.POST.get("method")
-    if not ready() or plan not in settings.PLANS or method not in settings.TRANZAK_METHODS:
+    if not ready() or plan not in settings.OFFERS or method not in settings.TRANZAK_METHODS:
         messages.error(request, t["pay_off"])
+        return redirect("plans")
+    profile = Profile.objects.filter(user=request.user).first()
+    if profile and RANK[settings.OFFERS[plan]["tier"]] < RANK.get(profile.active_plan(), 0):
+        messages.error(request, t["lower_plan"])
         return redirect("plans")
     # un paiement ouvert identique et récent est réutilisé : pas de double débit
     payment = Payment.objects.filter(
         user=request.user, plan=plan, method=method, status__in=OPEN[1:],
         created__gte=timezone.now() - timedelta(minutes=20)).first()
     if not payment:
-        price = Decimal(settings.PLANS[plan]["price"])
+        price = Decimal(settings.OFFERS[plan]["price"])
         payment = Payment.objects.create(user=request.user, reference="IV-" + uuid.uuid4().hex,
                                          plan=plan, method=method, amount=price, currency="USD")
         body = {"amount": float(price), "currency": "USD", "payment_method": method,
-                "reference": payment.reference, "description": f"Indravo {settings.PLANS[plan]['name']} - 30 jours",
+                "reference": payment.reference, "description": f"Indravo {settings.OFFERS[plan]['name']} - {settings.OFFERS[plan]['days']} jours",
                 "customer_name": request.user.username,
                 "metadata": {"platform": "indravo", "user_id": request.user.pk, "plan_type": plan}}
         if request.user.email:

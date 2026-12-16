@@ -39,5 +39,9 @@ services:
         sync: false
       - key: MAX_PRICE_USD
         sync: false
+      - key: PRO_YEAR_PRICE_USD
+        sync: false
+      - key: ULTRA_PRICE_USD
+        sync: false
       - key: ALLOWED_HOSTS
         value: indravo.indpns.com

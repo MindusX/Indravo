@@ -55,11 +55,38 @@ function copyButton(getText) {
   return node;
 }
 
+function save(blob, name) {
+  const link = el("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+// PDF et ZIP sont fabriqués par le serveur à partir du texte affiché.
+function fileButton(text, payload) {
+  const node = button(text, async () => {
+    node.disabled = true;
+    const data = new FormData();
+    data.set("csrfmiddlewaretoken", form.elements.csrfmiddlewaretoken.value);
+    data.set("data", JSON.stringify(payload));
+    try {
+      const response = await fetch("/fichiers/", { method: "POST", body: data });
+      if (!response.ok || response.redirected) throw new Error();
+      save(await response.blob(), payload.name.split("/").pop().replace(/\.\w+$/, "") + "." + payload.kind);
+    } catch { alert(label.error); }
+    node.disabled = false;
+  });
+  return node;
+}
+
 function codeBlock(lang, code) {
   const wrap = el("div", "", "code");
   const bar = el("div", "", "row");
   bar.append(el("span", lang || "code"), el("span", "", "grow"), copyButton(() => code));
-  if ((lang === "html" || lang === "svg") && prefs.get("htmlPreview", "1") === "1") {
+  if (/(^|\.)(html|svg)$/.test(lang) && prefs.get("htmlPreview", "1") === "1") {
     bar.append(button(label.preview, () => {
       $("panel").querySelector("iframe").srcdoc = code; // iframe isolé (sandbox)
       $("panel").hidden = false;
@@ -88,8 +115,9 @@ function render(node, text) {
   node.replaceChildren();
   node.dataset.raw = text;
   const body = el("div");
-  const parts = text.split(/```([\w+-]*)[^\n]*\n([\s\S]*?)(?:```|$)/);
-  for (let i = 0; i < parts.length; i += 3) {
+  const parts = text.split(/(`{3,4})([\w+-]*)([^\n]*)\n([\s\S]*?)(?:\1|$)/);
+  const found = [];
+  for (let i = 0; i < parts.length; i += 5) {
     const lines = parts[i].split("\n");
     for (let j = 0; j < lines.length; j++) {
       if (lines[j].startsWith("|")) {
@@ -105,7 +133,14 @@ function render(node, text) {
       inline(row, heading ? heading[1] : bullet ? bullet[1] : lines[j]);
       body.append(row);
     }
-    if (i + 2 < parts.length) body.append(codeBlock(parts[i + 1].toLowerCase(), parts[i + 2]));
+    if (i + 4 < parts.length) {
+      const lang = parts[i + 2].toLowerCase();
+      const code = parts[i + 4];
+      const name = parts[i + 3].match(/filename=["']?([^"'\n]+?)["']?\s*$/)?.[1];
+      body.append(codeBlock(name || lang, code));
+      if (name) found.push({ name, content: code });
+      else if (lang === "pdf") found.push({ name: "document.pdf", content: code });
+    }
   }
   const actions = el("div", "", "actions");
   actions.append(copyButton(() => text));
@@ -118,7 +153,15 @@ function render(node, text) {
       speechSynthesis.speak(speech);
     }));
   }
-  node.append(body, actions);
+  actions.append(fileButton("PDF", { kind: "pdf", name: "indravo", content: text }));
+  const downloads = el("div", "", "downloads");
+  for (const file of found) {
+    downloads.append(file.name.toLowerCase().endsWith(".pdf")
+      ? fileButton(`${label.pdf} : ${file.name}`, { kind: "pdf", name: file.name, content: file.content })
+      : button(`${label.file} ${file.name}`, () => save(new Blob([file.content]), file.name.split("/").pop())));
+  }
+  if (found.length) downloads.append(fileButton(label.zip, { kind: "zip", name: "indravo", files: found }));
+  node.append(body, downloads, actions);
 }
 
 function userMessage(node, text) {
@@ -153,11 +196,20 @@ function grow() {
   $("send").disabled = !input.value.trim() && !files.length;
 }
 
+async function nameChat({ id, link }) {
+  const data = new FormData();
+  data.set("csrfmiddlewaretoken", form.elements.csrfmiddlewaretoken.value);
+  const response = await fetch(`/c/${id}/titre/`, { method: "POST", body: data }).catch(() => null);
+  const result = await response?.json().catch(() => null);
+  if (result?.title) link.textContent = result.title;
+}
+
 async function ask(data, reply) {
   controller = new AbortController();
   if (privateChat) data.set("history", JSON.stringify(memory.slice(-20)));
   busy(true);
   let text = "";
+  let fresh = null; // discussion à nommer
   reply.replaceChildren(el("div", "", "typing"));
   try {
     const response = await fetch(form.action, { method: "POST", body: data, signal: controller.signal });
@@ -168,7 +220,8 @@ async function ask(data, reply) {
       return;
     }
     if (id !== "incognito" && !form.elements.conversation.value) {
-      const link = el("a", box.querySelector(".msg.user .bubble").textContent.slice(0, 80), "active");
+      const link = el("a", label.newChat, "active");
+      fresh = { id, link };
       link.href = "/c/" + id + "/";
       link.classList.add("recent");
       $("recent").prepend(link);
@@ -200,6 +253,7 @@ async function ask(data, reply) {
     }
     controller = null;
     busy(false);
+    if (fresh) nameChat(fresh);
   }
 }
 

@@ -51,3 +51,12 @@ Blocage des essais répétés de mot de passe, PDF et images,
 recherche web, exécution de code, connecteurs réels (affichés « Bientôt »),
 renouvellement automatique, mode vocal en conversation, Indpns Auth. Les conditions et la politique d'utilisation sont
 des textes courts à faire relire avant l'ouverture au public.
+
+## Forfaits (version 7)
+Gratuit, Pro (mensuel ou annuel), Max et Ultra, avec limites sur 5 heures et par semaine
+(voir `.env.example`). Les anciennes variables DAILY_LIMIT, PRO_DAILY_LIMIT et MAX_DAILY_LIMIT
+ne sont plus utilisées.
+
+## Fichiers PDF et ZIP
+Créés à la demande par `chat/files.py` (reportlab) ; rien n'est stocké. Les PDF ne gèrent que
+l'alphabet latin (pas d'emojis ni d'arabe ou de chinois).

@@ -92,7 +92,16 @@ if not DEBUG:
 LLM_API_URL = os.getenv("LLM_API_URL", "")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
-DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "50"))
+# Limites d'utilisation (messages), sur 5 heures et par semaine
+_pro_5h = int(os.getenv("PRO_5H_LIMIT", "100"))
+_pro_week = int(os.getenv("PRO_WEEK_LIMIT", "1000"))
+PLANS = {
+    "free": {"name": "Free", "h": int(os.getenv("FREE_5H_LIMIT", "20")), "w": int(os.getenv("FREE_WEEK_LIMIT", "150"))},
+    "pro": {"name": "Pro", "h": _pro_5h, "w": _pro_week},
+    "max": {"name": "Max", "h": _pro_5h * 5, "w": _pro_week * 5},
+    "ultra": {"name": "Ultra", "h": None, "w": _pro_week * 10},
+}
+# plafond quotidien de tous les comptes gratuits réunis
 GLOBAL_DAILY_LIMIT = int(os.getenv("GLOBAL_DAILY_LIMIT", "500"))
 
 # Connexion Google (facultative)
@@ -111,7 +120,9 @@ TRANZAK_WEBHOOK_SECRET = os.getenv("TRANZAK_WEBHOOK_SECRET", "").strip()
 TRANZAK_METHODS = [m for m in ("card", "moncash", "natcash")
                    if m in os.getenv("TRANZAK_ENABLED_METHODS", "").lower().replace(" ", "").split(",")]
 TRANZAK_BASE_URL = os.getenv("TRANZAK_BASE_URL", "https://tranzak.co/api/gateway/v1").rstrip("/")
-PLANS = {
-    "pro": {"name": "Pro", "price": os.getenv("PRO_PRICE_USD", "10.00"), "limit": int(os.getenv("PRO_DAILY_LIMIT", "300"))},
-    "max": {"name": "Max", "price": os.getenv("MAX_PRICE_USD", "25.00"), "limit": int(os.getenv("MAX_DAILY_LIMIT", "1000"))},
+OFFERS = {
+    "pro": {"tier": "pro", "name": "Pro", "price": os.getenv("PRO_PRICE_USD", "20.00"), "days": 30},
+    "pro_year": {"tier": "pro", "name": "Pro annuel", "price": os.getenv("PRO_YEAR_PRICE_USD", "200.00"), "days": 365},
+    "max": {"tier": "max", "name": "Max", "price": os.getenv("MAX_PRICE_USD", "100.00"), "days": 30},
+    "ultra": {"tier": "ultra", "name": "Ultra", "price": os.getenv("ULTRA_PRICE_USD", "200.00"), "days": 30},
 }

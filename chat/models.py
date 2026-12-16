@@ -44,6 +44,7 @@ class Conversation(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.SET_NULL, related_name="conversations")
     title = models.CharField(max_length=80)
+    titled = models.BooleanField(default=False)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -92,3 +93,11 @@ class Payment(models.Model):
 
     class Meta:
         ordering = ["-created"]
+
+
+class Quota(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    session_start = models.DateTimeField(null=True, blank=True)
+    session_count = models.PositiveIntegerField(default=0)
+    week_start = models.DateTimeField(null=True, blank=True)
+    week_count = models.PositiveIntegerField(default=0)
