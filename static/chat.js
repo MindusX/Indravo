@@ -169,7 +169,7 @@ function render(node, text) {
 const BLOCK = /\n*\[\[(fichier|image): ([^\]\n]*)\]\](?:\n(`{5,})\n[\s\S]*?\n\3)?/g;
 
 // Les fichiers joints sont montrés par leur nom, pas par leur contenu.
-function userMessage(node, text, images = [], audio = "") {
+function userMessage(node, text, images = []) {
   const names = [...text.matchAll(BLOCK)].map((m) => [m[1], m[2]]);
   const shown = text.replace(BLOCK, "").trim();
   node.replaceChildren();
@@ -181,12 +181,6 @@ function userMessage(node, text, images = [], audio = "") {
   for (const [kind, name] of names) {
     if (kind === "fichier" || !images.length) node.append(el("span", "📎 " + name, "attachment"));
   }
-  if (audio) {
-    const player = el("audio");
-    player.controls = true;
-    player.src = audio;
-    node.append(player);
-  }
   if (shown) node.append(el("div", shown, "bubble"));
   const actions = el("div", "", "actions");
   actions.append(copyButton(() => text), button(label.reuse, () => { input.value = shown.slice(0, 8000); grow(); input.focus(); }));
@@ -196,11 +190,11 @@ function userMessage(node, text, images = [], audio = "") {
 const nearBottom = () => box.scrollHeight - box.scrollTop - box.clientHeight < 120;
 const down = () => (box.scrollTop = box.scrollHeight);
 
-function add(role, text, images, audio) {
+function add(role, text, images) {
   $("empty")?.remove();
   const node = el("div", "", "msg " + role);
   if (role === "assistant") render(node, text);
-  else userMessage(node, text, images, audio);
+  else userMessage(node, text, images);
   box.append(node);
   down();
   return node;
@@ -279,7 +273,7 @@ async function ask(data, reply) {
   }
 }
 
-function send(extra = "", audio = "") {
+function send(extra = "") {
   const typed = [input.value.trim(), extra].filter(Boolean).join("\n");
   const images = files.flatMap((f) => f.images || []).slice(0, 4);
   const blocks = files.map((f) => f.text
@@ -292,7 +286,7 @@ function send(extra = "", audio = "") {
   data.set("message", message);
   data.set("images", JSON.stringify(images));
   if (prefs.get("haptic", "1") === "1") navigator.vibrate?.(10);
-  add("user", message, images, audio);
+  add("user", message, images);
   input.value = "";
   files = [];
   showChips();
@@ -472,7 +466,7 @@ async function record() {
     }
     pending--;
     showChips();
-    if (spoken) send("🎤 " + spoken, URL.createObjectURL(blob));
+    if (spoken) send("🎤 " + spoken);
   };
   active.start();
   $("recorder").hidden = false;
