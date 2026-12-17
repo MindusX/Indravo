@@ -18,7 +18,18 @@ from .i18n import TEXTS, lang_of
 from .models import Profile
 
 
+BAD_LOGIN = {
+    "fr": "Adresse e-mail ou mot de passe incorrect.",
+    "en": "Incorrect email address or password.",
+    "es": "Correo o contraseña incorrectos.",
+}
+
+
 class EmailLoginForm(AuthenticationForm):
+    def get_invalid_login_error(self):
+        language = lang_of(self.request) if self.request else "fr"
+        return forms.ValidationError(BAD_LOGIN.get(language, BAD_LOGIN["fr"]), code="invalid_login")
+
     def clean_username(self):
         value = self.cleaned_data["username"].strip()
         # les comptes e-mail sont en minuscules ; l'admin garde son nom tel quel
